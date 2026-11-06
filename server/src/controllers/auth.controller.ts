@@ -1,4 +1,4 @@
-
+import { createAccessToken } from "../utils/jwt.js";
 import type { Request, Response } from "express";
 import bcrypt from "bcrypt";
 import { prisma } from "../config/prisma.js";
@@ -90,6 +90,96 @@ export async function register(
     }
 
     console.error("Register error:", error);
+    res.status(500).json({
+      message: "Lỗi máy chủ"
+    });
+  }
+}
+
+export async function login(
+  req: Request,
+  res: Response
+): Promise<void> {
+  try {
+    const { email, password } = req.body ?? {};
+
+    if (
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      !email.trim() ||
+      !password
+    ) {
+      res.status(400).json({
+        message: "Email và mật khẩu không hợp lệ"
+      });
+      return;
+    }
+
+    const user = await prisma.user.findUnique({
+      where: {
+        email: email.trim().toLowerCase()
+      }
+    });
+
+    const isValidPassword = user
+      ? await bcrypt.compare(password, user.passwordHash)
+      : false;
+
+    if (!user || !isValidPassword) {
+      res.status(401).json({
+        message: "Email hoặc mật khẩu không chính xác"
+      });
+      return;
+    }
+
+    const accessToken = createAccessToken(user.id);
+
+    res.status(200).json({
+      message: "Đăng nhập thành công",
+      accessToken,
+      tokenType: "Bearer",
+      user: {
+        id: user.id,
+        username: user.username,
+        email: user.email,
+        avatarUrl: user.avatarUrl
+      }
+    });
+  } catch (error) {
+    console.error("Login error:", error);
+    res.status(500).json({
+      message: "Lỗi máy chủ"
+    });
+  }
+}
+
+export async function getMe(
+  res: Response
+): Promise<void> {
+  try {
+    const userId = res.locals.userId as string;
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        username: true,
+        email: true,
+        avatarUrl: true,
+        createdAt: true
+      }
+    });
+
+    if (!user) {
+      res.status(401).json({
+        message: "Tài khoản không tồn tại"
+      });
+      return;
+    }
+
+    res.json({ user });
+  } catch (error) {
+    console.error("GetMe error:", error);
     res.status(500).json({
       message: "Lỗi máy chủ"
     });
