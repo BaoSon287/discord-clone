@@ -1,11 +1,17 @@
 
 import jwt from "jsonwebtoken";
 
-const JWT_SECRET = process.env.JWT_SECRET;
+function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
 
-if (!JWT_SECRET) {
-  throw new Error("JWT_SECRET is missing");
+  if (!secret) {
+    throw new Error("JWT_SECRET is missing");
+  }
+
+  return secret;
 }
+
+const JWT_SECRET = getJwtSecret();
 
 export function createAccessToken(userId: string): string {
   return jwt.sign(
