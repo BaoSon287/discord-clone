@@ -1,25 +1,23 @@
+import { Navigate, Route, Routes } from "react-router";
 
-import { useEffect, useState } from "react";
+import Login from "./pages/Login";
+import Register from "./pages/Register";
+import Dashboard from "./pages/Dashboard";
+import ProtectedRoute from "./components/ProtectedRoute";
 
-function App() {
-  const [message, setMessage] = useState("Đang kết nối...");
-
-  useEffect(() => {
-    fetch("http://localhost:3000/api/health")
-      .then((res) => {
-        if (!res.ok) throw new Error("API error");
-        return res.json();
-      })
-      .then((data) => setMessage(data.message))
-      .catch(() => setMessage("Không thể kết nối Backend"));
-  }, []);
-
+export default function App() {
   return (
-    <div>
-      <h1>Discord Clone</h1>
-      <p>Backend: {message}</p>
-    </div>
+    <Routes>
+      <Route path="/" element={<Navigate to="/app" replace />} />
+
+      <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
+
+      <Route element={<ProtectedRoute />}>
+        <Route path="/app" element={<Dashboard />} />
+      </Route>
+
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
 }
-
-export default App;
