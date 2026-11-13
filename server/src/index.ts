@@ -6,9 +6,10 @@ import authRoutes from "./routes/auth.routes.js";
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
+const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN ?? "http://localhost:5173";
 
 app.use(cors({
-  origin: "http://localhost:5173"
+  origin: CLIENT_ORIGIN
 }));
 
 app.use(express.json({ limit: "20kb" }));
