@@ -1,71 +1,88 @@
-# Discord Clone
+# Discord Clone – Nền tảng giao tiếp thời gian thực
 
-A research project for a Discord-style communication platform.
+Đây là repository nghiên cứu cho đề tài **“Thiết kế và xây dựng nền tảng giao tiếp thời gian thực”**.
 
-## Current status
+## Trạng thái hiện tại
 
-- React authentication screens and protected routing are present.
-- Express authentication endpoints (`register`, `login`, and `me`) are present.
-- PostgreSQL and Prisma are configured with an initial `User` migration.
-- Server, channel, realtime messaging, voice/video, and synchronized YouTube features are not implemented yet.
+- Đã có màn hình React cho đăng ký, đăng nhập, route `/app` được bảo vệ và logout cơ bản.
+- Đã có Express API `register`, `login`, `me` và health check.
+- Đã cấu hình PostgreSQL + Prisma với migration đầu tiên chỉ tạo bảng `User`.
+- Server/channel, role, realtime messaging, voice/video và đồng bộ YouTube **chưa được triển khai**.
+- Chưa có test suite tự động; kết quả build/typecheck/lint gần nhất ở [biên bản 13/11/2026](docs/testing/verification-2026-11-13.md).
 
-## Stack
+## Công nghệ
 
 - Frontend: React, Vite, TypeScript, Tailwind CSS
 - Backend: Node.js, Express, TypeScript
 - Database: PostgreSQL, Prisma ORM
-- Authentication: JWT, bcrypt
-- Planned: Socket.IO, LiveKit, Redis
+- Authentication: bearer JWT, bcrypt
+- Dự kiến: Socket.IO, Redis, LiveKit, YouTube IFrame Player API
 
-## Prerequisites
+## Tài liệu
 
-- Node.js `20.19.x`, `22.12.x`, or `24+`
+- [Trang điều hướng tài liệu NCKH](docs/README.md)
+- [Kiến trúc hiện tại và dự kiến](docs/architecture/system-overview.md)
+- [Database và migration](docs/database/data-model-plan.md)
+- [Báo cáo tiến độ](docs/progress/week-01.md)
+- [Kiểm thử và bằng chứng](docs/testing/verification-2026-11-13.md)
+- [Phương pháp nghiên cứu đồng bộ YouTube](docs/research/methodology.md)
+
+## Yêu cầu môi trường
+
+- Node.js `20.19.x`, `22.12.x` hoặc `24+`
 - npm
-- Docker with Docker Compose, or another PostgreSQL instance
+- Docker với Docker Compose, hoặc một PostgreSQL instance riêng
 
-## Local setup
+## Cài đặt local
 
-1. Start PostgreSQL:
+1. Khởi động PostgreSQL:
 
    ```bash
    docker compose up -d postgres
    ```
 
-2. Configure the API. Keep real credentials and secrets only in `server/.env`:
+2. Tạo cấu hình API. Chỉ lưu credential và secret thật trong `server/.env` đã được ignore:
 
    ```bash
    cp server/.env.example server/.env
    ```
 
-   Replace `JWT_SECRET` with a long, random value. Update `DATABASE_URL` if you are not using the included Docker Compose service.
+   Thay `JWT_SECRET` bằng giá trị dài, ngẫu nhiên. Sửa `DATABASE_URL` nếu không dùng Compose đi kèm.
 
-3. Install dependencies, generate the Prisma client, and apply existing migrations:
+3. Cài dependency và sinh Prisma Client:
 
    ```bash
    npm --prefix server ci
    npm --prefix server run prisma:generate
-   cd server && npx prisma migrate deploy && cd ..
    npm --prefix client ci
    ```
 
-   `prisma migrate deploy` applies committed migrations without resetting or deleting existing data.
+4. Review SQL trước khi áp dụng migration đã commit vào database phát triển:
 
-4. Optionally configure the frontend API URL:
+   ```bash
+   cd server
+   npx prisma migrate deploy
+   cd ..
+   ```
+
+   Lệnh này thay đổi schema database. Không chạy trên database cần giữ dữ liệu nếu chưa có backup/review; không dùng `prisma migrate reset`.
+
+5. Có thể tạo `client/.env` từ mẫu để đổi API URL:
 
    ```bash
    cp client/.env.example client/.env
    ```
 
-5. Run the API and frontend in separate terminals:
+6. Chạy API và frontend ở hai terminal:
 
    ```bash
    npm --prefix server run dev
    npm --prefix client run dev
    ```
 
-The frontend runs at `http://localhost:5173` and the API at `http://localhost:3000` by default. The API health endpoint is `GET /api/health`.
+Frontend mặc định ở `http://localhost:5173`, API ở `http://localhost:3000`; health endpoint là `GET /api/health`. Không có route health tại `/`.
 
-## Verification
+## Xác minh không thay đổi dữ liệu
 
 ```bash
 npm --prefix server run prisma:validate
@@ -76,8 +93,10 @@ npm --prefix client run lint
 npm --prefix client run build
 ```
 
-## Repository structure
+Repository hiện không khai báo script unit/integration test.
+
+## Cấu trúc
 
 - `client/`: React frontend
-- `server/`: Express API and Prisma schema/migrations
-- `docs/`: architecture, database, and report documentation
+- `server/`: Express API, Prisma schema và migrations
+- `docs/`: kiến trúc, ADR, database, kiểm thử, tiến độ và phương pháp nghiên cứu
