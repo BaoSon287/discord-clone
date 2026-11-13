@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
-    "start": "node dist/index.js"
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/index.js",
+    "prisma:generate": "prisma generate",
+    "prisma:validate": "prisma validate"
   },
   "keywords": [],
   "author": "",

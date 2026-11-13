@@ -1,39 +1,83 @@
-
 # Discord Clone
 
-## Giới thiệu
-Nền tảng giao tiếp thời gian thực cho phép người dùng
-tạo server, nhắn tin, gọi thoại/video và xem YouTube
-đồng bộ với các thành viên trong phòng.
+A research project for a Discord-style communication platform.
 
-## Công nghệ dự kiến
+## Current status
 
-- Frontend: React, Vite, Tailwind CSS
-- Backend: Node.js, Express.js
-- Database: MySQL, Prisma ORM
-- Realtime: Socket.IO
-- Voice/Video: WebRTC, LiveKit
+- React authentication screens and protected routing are present.
+- Express authentication endpoints (`register`, `login`, and `me`) are present.
+- PostgreSQL and Prisma are configured with an initial `User` migration.
+- Server, channel, realtime messaging, voice/video, and synchronized YouTube features are not implemented yet.
+
+## Stack
+
+- Frontend: React, Vite, TypeScript, Tailwind CSS
+- Backend: Node.js, Express, TypeScript
+- Database: PostgreSQL, Prisma ORM
 - Authentication: JWT, bcrypt
-- Cache / Temporary State: Redis
-- Deployment: Docker Compose, HTTPS
+- Planned: Socket.IO, LiveKit, Redis
 
-## Tính năng chính
+## Prerequisites
 
-- Đăng ký, đăng nhập
-- Tạo và quản lý server
-- Kênh TEXT và VOICE
-- Phân quyền thành viên
-- Nhắn tin thời gian thực
-- Gọi thoại và video
-- Đồng bộ phát YouTube
-- Quản lý lời mời, kick/ban
+- Node.js `20.19.x`, `22.12.x`, or `24+`
+- npm
+- Docker with Docker Compose, or another PostgreSQL instance
 
-## Cấu trúc
+## Local setup
 
-- client/: Frontend
-- server/: Backend
-- docs/: Tài liệu thiết kế và báo cáo
+1. Start PostgreSQL:
 
-## Trạng thái
+   ```bash
+   docker compose up -d postgres
+   ```
 
-Đang khởi tạo dự án.
+2. Configure the API. Keep real credentials and secrets only in `server/.env`:
+
+   ```bash
+   cp server/.env.example server/.env
+   ```
+
+   Replace `JWT_SECRET` with a long, random value. Update `DATABASE_URL` if you are not using the included Docker Compose service.
+
+3. Install dependencies, generate the Prisma client, and apply existing migrations:
+
+   ```bash
+   npm --prefix server ci
+   npm --prefix server run prisma:generate
+   cd server && npx prisma migrate deploy && cd ..
+   npm --prefix client ci
+   ```
+
+   `prisma migrate deploy` applies committed migrations without resetting or deleting existing data.
+
+4. Optionally configure the frontend API URL:
+
+   ```bash
+   cp client/.env.example client/.env
+   ```
+
+5. Run the API and frontend in separate terminals:
+
+   ```bash
+   npm --prefix server run dev
+   npm --prefix client run dev
+   ```
+
+The frontend runs at `http://localhost:5173` and the API at `http://localhost:3000` by default. The API health endpoint is `GET /api/health`.
+
+## Verification
+
+```bash
+npm --prefix server run prisma:validate
+npm --prefix server run typecheck
+npm --prefix server run build
+npm --prefix client run typecheck
+npm --prefix client run lint
+npm --prefix client run build
+```
+
+## Repository structure
+
+- `client/`: React frontend
+- `server/`: Express API and Prisma schema/migrations
+- `docs/`: architecture, database, and report documentation
