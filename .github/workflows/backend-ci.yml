@@ -1,0 +1,39 @@
+name: Backend CI
+
+on:
+  push:
+    paths:
+      - "server/**"
+      - "shared/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/backend-ci.yml"
+  pull_request:
+    paths:
+      - "server/**"
+      - "shared/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/backend-ci.yml"
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build --workspace shared
+      - run: npm run prisma:generate --workspace server
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/discord_clone
+      - run: npm run prisma:validate --workspace server
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/discord_clone
+      - run: npm run typecheck --workspace server
+      - run: npm run lint --workspace server
+      - run: npm run test --workspace server
+      - run: npm run build --workspace server
