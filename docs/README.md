@@ -8,7 +8,9 @@
 ## Điều hướng
 
 - [Kiến trúc hiện tại và dự kiến](architecture/system-overview.md)
-- [Mô hình dữ liệu và migration](database/data-model-plan.md)
+- [Yêu cầu phần mềm v2.1 (baseline Slice 1)](requirements.md)
+- [Lộ trình triển khai Slice 1](roadmap.md)
+- [Mô hình dữ liệu và migration (nguồn thiết kế database chính)](database/data-model-plan.md)
 - [ADR-001: PostgreSQL](decisions/ADR-001-postgresql.md)
 - [ADR-002: JWT và bcrypt](decisions/ADR-002-authentication.md)
 - [Báo cáo tiến độ](progress/week-01.md)

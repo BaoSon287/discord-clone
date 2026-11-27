@@ -9,6 +9,7 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:integration": "vitest run src/modules/server/server.postgres.test.ts",
     "test:watch": "vitest",
     "start": "node dist/server.js",
     "prisma:generate": "prisma generate",

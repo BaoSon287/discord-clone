@@ -1,5 +1,3 @@
-
-
 generator client {
   provider            = "prisma-client"
   output              = "../src/generated/prisma"
@@ -11,12 +9,88 @@ datasource db {
   provider = "postgresql"
 }
 
+enum MembershipRole {
+  ADMIN
+  MODERATOR
+  MEMBER
+}
+
+enum ServerTemplate {
+  GAMING
+  FRIENDS
+  STUDY_GROUP
+  COMMUNITY
+  CREATOR
+  CREATE_MY_OWN
+}
+
+enum ChannelType {
+  TEXT
+  VOICE
+}
+
 model User {
-  id           String   @id @default(uuid()) @db.Uuid
-  username     String   @unique
-  email        String   @unique
-  passwordHash String
-  avatarUrl    String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id                String             @id @default(uuid()) @db.Uuid
+  username          String             @unique
+  email             String             @unique
+  passwordHash      String
+  avatarUrl         String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  ownedServers      Server[]           @relation("ServerOwner")
+  serverMemberships ServerMembership[]
+}
+
+model Server {
+  id               String             @id @default(uuid()) @db.Uuid
+  name             String
+  ownerId          String             @db.Uuid
+  templateKey      ServerTemplate
+  inviteCode       String             @unique
+  imageUrl         String?
+  requiresApproval Boolean            @default(false)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  owner            User               @relation("ServerOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  memberships      ServerMembership[]
+  categories       Category[]
+
+  @@index([ownerId])
+}
+
+model ServerMembership {
+  id       String         @id @default(uuid()) @db.Uuid
+  serverId String         @db.Uuid
+  userId   String         @db.Uuid
+  role     MembershipRole
+  joinedAt DateTime       @default(now())
+  server   Server         @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  user     User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([serverId, userId])
+  @@index([userId])
+}
+
+model Category {
+  id       String    @id @default(uuid()) @db.Uuid
+  serverId String    @db.Uuid
+  name     String
+  position Int
+  server   Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  channels Channel[]
+
+  @@unique([serverId, id])
+  @@index([serverId, position])
+}
+
+model Channel {
+  id         String      @id @default(uuid()) @db.Uuid
+  serverId   String      @db.Uuid
+  categoryId String      @db.Uuid
+  name       String
+  type       ChannelType
+  position   Int
+  category   Category    @relation(fields: [serverId, categoryId], references: [serverId, id], onDelete: Cascade)
+
+  @@index([serverId, categoryId, position])
 }
