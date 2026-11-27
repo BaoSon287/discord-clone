@@ -1,0 +1,173 @@
+# Discord Clone — Software Requirements Specification (SRS)
+
+**Version:** 2.1 — Slice 1 baseline approved
+
+**Status:** SRV-1 is implemented and awaiting review and commit. Decisions Q110–Q124 are approved. Later-slice OPEN items remain under review.
+
+**Verification (24/11/2026):** Slice 1 PostgreSQL migration VERIFIED on isolated test and local development. PostgreSQL integration PASS 7/7, SKIP 0. Browser walkthrough PASS for all six templates. Production migration has not been run.
+
+**Scope decision:** Complex engineering is concentrated in YouTube Watch Party synchronization and experiments; other Discord-like functions are implemented at a practical basic level.
+
+**Technical baseline:** React + Vite + TypeScript; Node.js + Express + TypeScript; PostgreSQL + Prisma; Socket.IO; LiveKit; YouTube IFrame Player API.
+**Decision provenance:** User decisions Q1–Q109, with Q23–Q32 supplied after Q109, plus the approved Slice 1 decision batch Q110–Q124. The latest explicit decision overrides earlier assumptions that all Discord-like functionality or dynamic permission machinery must be built in the MVP.
+
+> **Status key:** `DECIDED` = intended behavior confirmed by the project owner; `MVP` = approved minimum needed for the research-supporting product; `PHASE_2` = preserved target behavior deferred beyond the MVP; `RESEARCH` = technical experiment; `OPEN` = do not invent a decision; `IMPLEMENTED` requires verified code and tests, not merely this document.
+
+### Approved Slice 1 baseline — Q110–Q124
+
+The Q110–Q124 approval batch establishes the following baseline as a whole; the source decision record does not provide a safe one-to-one mapping from each individual Q number to each bullet, so this document does not invent that mapping:
+
+- MVP membership uses fixed `ADMIN`, `MODERATOR`, and `MEMBER` roles. Owner identity remains `Server.ownerId`; the owner membership is `ADMIN`, but owner authority is higher than ordinary ADMIN.
+- Category and Channel are separate models. Every seeded Channel belongs to its corresponding Category, and PostgreSQL must prevent cross-server Category assignment.
+- Each Server stores one unique, cryptographically random, URL-safe 12-character `inviteCode`; Slice 1 does not create a `ServerInvite` table.
+- All six static templates and their exact default Category/Channel seeds are part of Slice 1.
+- The wizard is template → server name/default avatar → create and navigate. It has no Friends/Community-purpose step and no image upload in Slice 1.
+- Server name is trimmed, supports Unicode, and must contain 2–100 characters after trimming.
+- Server, owner membership, two Categories, all seeded Channels, and invite code are created atomically.
+- Dynamic roles, multiple roles per member, permission bitfields/advanced overwrites, Community onboarding, and other advanced Discord behavior are deferred while their long-term intent remains recorded.
+
+## 1. Purpose, actors, scope
+
+Build a small-group web platform supporting accounts, servers, text/voice channels, text chat, voice/video, and synchronized watching of embeddable YouTube videos. The principal NCKH contribution is to design, implement, measure, and evaluate synchronization under network delay, jitter, packet loss, late join, and reconnection. Target research trial: **4–6 participants**. No payment, paid Nitro equivalent, or general-purpose Discord parity is required.
+
+Actors: Guest, authenticated User, Server Owner (special ownership status), server Admin/Moderator (roles/permissions), System Admin (platform administration). Authorization is server-side for REST, Socket.IO, and voice tokens.
+
+## 2. MVP — functional requirements
+
+### 2.1 Authentication and minimal account
+
+- **FR-AUTH-01 [DECIDED]** Register, login and fetch current user using email/password and JWT. Preserve existing API contracts during further development (Q54).
+- **FR-AUTH-02 [MVP proposal]** Edit basic display name/avatar and logout. Advanced identity providers, passkey, 2FA, device management and deletion workflows are deferred unless essential for safety.
+
+### 2.2 Server and membership
+
+- **FR-SRV-01 [DECIDED; Q110–Q124]** Slice 1 provides exactly six static template choices: `GAMING`, `FRIENDS`, `STUDY_GROUP`, `COMMUNITY`, `CREATOR`, and `CREATE_MY_OWN`. Template definitions are application configuration, not database rows.
+- **FR-SRV-02 [DECIDED; Q110–Q124]** The create wizard has three steps: choose a template; enter a server name while showing a default avatar derived from that name; create the server and navigate directly to it. There is no Friends/Community-purpose step and no image upload in Slice 1.
+- **FR-SRV-03 [DECIDED; Q110–Q124]** A server name is trimmed at its boundaries, accepts Unicode including Vietnamese, rejects whitespace-only input, and contains 2–100 characters after trimming.
+- **FR-SRV-04 [DECIDED; Q110–Q124]** The authenticated JWT subject is the owner. The create request must not accept `ownerId`, `inviteCode`, or membership role. One transaction creates the Server, its unique invite code, owner membership, two Categories, and all template Channels; any failure rolls back the complete aggregate.
+- **FR-SRV-05 [DECIDED MVP]** Slice 1 creates and lists only Servers for which the current user has a membership. It includes a basic sidebar and navigation into the newly created Server. Join, edit/delete, soft delete, invite regeneration, and channel reordering are later work.
+- **FR-SRV-06 [PHASE_2 target; Q3–Q4, Q68–Q69, Q74]** Ownership transfer and the 30-day soft-delete/restore/purge lifecycle remain desired behavior but are not part of Slice 1. Their re-authentication, retention, and FK semantics remain OPEN until their owning slice.
+- **FR-INV-01 [DECIDED; Q110–Q124]** Each Server stores one non-expiring `inviteCode`, unique across Servers, generated from cryptographically secure randomness as exactly 12 URL-safe characters. Creation retries unique collisions a bounded number of times. Later regeneration replaces the value and immediately invalidates the old code; regeneration and joining are not part of Slice 1.
+- **Invite access [DEFERRED TO SLICE 2]** Slice 1 generates and persists the code in PostgreSQL. The approved Slice 2 scope includes Owner viewing, copying and regenerating the code, and users joining through an invite link. The Owner-facing API and detailed link behavior remain OPEN.
+- **FR-MEM-01 [DECIDED MVP; Q110–Q124]** `MembershipRole` is the fixed set `ADMIN | MODERATOR | MEMBER`. Owner identity is separate in `Server.ownerId`; the owner also has an ADMIN membership and retains authority above ordinary ADMIN. A regular member receives MEMBER when later join behavior is implemented.
+- **FR-MEM-02 [PHASE_2 target; Q7, Q10–Q12, Q21, Q73, Q75]** Dynamic/custom roles, multiple roles per member, editable role hierarchy, permission bitfields, and self-grant prevention remain recorded long-term behavior but are not implemented in the MVP. The MVP does not create `Role` or `MemberRole` tables or template-specific roles.
+- **FR-MEM-03 [LATER SLICE; Q2, Q5–Q6, Q22, Q70–Q72]** Join by invite, approval, kick, ban, leave, and member moderation remain planned after Slice 1. `requiresApproval` defaults to false so the future workflow has a stable Server setting.
+- **FR-COMMUNITY-01 [PHASE_2; Q66, Q110–Q124]** The COMMUNITY template in Slice 1 is only a static Category/Channel seed. Community onboarding, conversion, special moderation, and advanced channel types are outside Slice 1.
+
+#### 2.2.1 Approved static template catalog
+
+Every template creates `Text Channels` at position 0 and `Voice Channels` at position 1. Channel positions start at 0 within their Category and follow the listed order.
+
+| Template | TEXT Channels | VOICE Channels |
+|---|---|---|
+| `GAMING` | `general`, `game-chat`, `clips` | `General Voice`, `Team 1`, `Team 2` |
+| `FRIENDS` | `general`, `media` | `Hangout`, `Watch Together` |
+| `STUDY_GROUP` | `general`, `questions`, `resources` | `Study Room`, `Discussion` |
+| `COMMUNITY` | `rules`, `announcements`, `general`, `introductions` | `General Voice` |
+| `CREATOR` | `announcements`, `general`, `feedback` | `Community Lounge` |
+| `CREATE_MY_OWN` | `general` | `General Voice` |
+
+Names such as `announcements`, `resources`, `media`, and `clips` are ordinary `TEXT` Channels in Slice 1; `ANNOUNCEMENT`, `FORUM`, `MEDIA`, and `STAGE` types are not introduced.
+
+### 2.3 Channels and permission
+
+- **FR-CHAN-01 [DECIDED MVP; Q110–Q124]** Category and Channel are separate concepts. A Server has ordered Categories; a Category has ordered Channels. Slice 1 Channel type is only `TEXT` or `VOICE`, and every seeded Channel must belong to a Category in the same Server.
+- **FR-CHAN-02 [LATER SLICE; Q13–Q15]** Channel creation, rename, delete, reordering, privacy, and management are not part of Slice 1; later backend authorization must prevent direct access to private Channels without `VIEW_CHANNEL`.
+- **FR-PERM-01 [PHASE_2 target; Q16–Q17, Q110–Q124]** The long-term role/overwrite model remains documented, but the MVP deliberately uses fixed membership roles and does not implement dynamic roles, permission bitfields, or advanced Category/Channel overwrites.
+- **FR-PERM-02 [PHASE_2 target]** Channel/Category synced permissions follow Category changes; unsynced children retain own overwrites (Q14, Q76). `MANAGE_CHANNELS` scopes management of its Category and children (Q18, Q78), subject to backend privilege validation.
+- **FR-PERM-03 [OPEN; Q77]** Move-to-another-Category behavior has inconsistent selections: option B said always sync; user explanation says prompt to sync or retain current permissions. **Do not implement without explicit confirmation**.
+- **FR-PERM-04 [LATER SLICE]** ADMIN/MODERATOR/MEMBER policy and System Admin moderation must be enforced on the backend when their endpoints are added. Slice 1 requires authenticated ownership and membership scoping only; it does not seed template-specific roles.
+
+### 2.4 Messaging (minimal MVP + deferred target behavior)
+
+- **FR-MSG-01 [MVP proposal]** Send/receive text messages through Socket.IO for a TEXT channel, store them in PostgreSQL, load history with pagination, and expose server-side authentication and permission checks.
+- **FR-MSG-02 [DECIDED]** Author may edit/delete own messages anytime; edits show `(edited)`; `MANAGE_MESSAGES` may delete or pin others' messages, never edit their text. Deleted messages disappear from UI without placeholder (Q24–Q25). Broadcast successful message only after persistence; idempotent client nonce prevents duplicate send after retry (Q31).
+- **FR-MSG-03 [DECIDED]** Standard user message length <= **2,000 characters**; no Nitro plan implied by reference to higher limits (Q81).
+- **FR-MSG-04 [MVP proposal]** Basic direct message 1:1 if time allows after server chat. Group DM, file upload, custom emoji/GIF, voice notes, reactions, threaded replies, advanced search/forward, desktop notifications and rich message formatting are **PHASE_2** despite approved long-term behavior (Q23, Q26–Q30).
+- **FR-MSG-05 [DECIDED target behavior]** No read receipts; basic typing/unread markers may be added after reliable real-time text delivery (Q32).
+
+### 2.5 Voice/video (supporting research)
+
+- **FR-VOICE-01 [DECIDED]** Click eligible VOICE channel to join, one channel at a time; switching immediately leaves old channel, and connection failure to new one does not auto-return to old (Q33, Q36, Q96).
+- **FR-VOICE-02 [DECIDED]** Microphone initially on unless remembered self mute; camera off until explicitly turned on. SelfMute/ServerMute/SelfDeaf/ServerDeaf stored distinctly; deafen implies mute, and un-server-mute must not override self-mute (Q34, Q37, Q97).
+- **FR-VOICE-03 [DECIDED]** Reconnect automatically on transient network outage, retain voice presence for up to 30s; after timeout remove voice state (Q40, Q95). Backend validates `CONNECT` before issuing LiveKit token, denies users removed/banned after entry.
+- **FR-VOICE-04 [MVP proposal]** Join, leave, mic on/off, camera on/off, participant list and basic connection status are sufficient for first usable room. Recording calls is out of scope (Q42).
+- **FR-VOICE-05 [PHASE_2 target]** Multiple concurrent screen-shares with `STREAM` permission, max four streams in the target MVP design but deferred by latest scope decision unless needed for demonstration; advanced controls, volume 0–200%, device selection, noise suppression/PTT, moderator move/mute/deafen and elaborate Grid/Focus/Spotlight/Fullscreen (Q35, Q37–Q39, Q41, Q98–Q99). Keep channel user-limit config 0–99 as target, while research load remains 4–6.
+
+### 2.6 YouTube Watch Party (mandatory core)
+
+- **FR-WATCH-01 [DECIDED]** Join a Watch Party in an authorized voice channel, embedding YouTube video by URL through YouTube IFrame Player API. No downloading/re-streaming of YouTube media through backend (Q43, Q52, Q104).
+- **FR-WATCH-02 [DECIDED]** `USE_ACTIVITIES` permission governs initiation; default for regular members, configurable by role/channel. Everyone-controls mode is default: participants may Play/Pause/Seek/add/reorder/remove Queue. Host can switch to Host-only. Local deviations by viewers do not broadcast in Host-only; Sync returns viewer to shared playback (Q43–Q45, Q47, Q100).
+- **FR-WATCH-03 [DECIDED]** Late join and reconnect fetch authoritative state and align video/time; handle autoplay-with-sound restrictions through user gesture. State includes video ID, position, play state, updatedAt and monotonically increasing revision to reject stale commands (Q46, Q51).
+- **FR-WATCH-04 [DECIDED]** Auto-advance Queue; empty Queue shows idle player. On Host departure, assign moderator who joined earliest, else earliest participant (Q48–Q49, Q101). If the room is empty, keep Watch Party state five minutes then clean up (Q105); playback semantics during this grace period are **OPEN**.
+- **FR-WATCH-05 [DECIDED design targets]** Send PLAY/PAUSE/SEEK over Socket.IO and heartbeat every **3s**; correct when playback drift exceeds **1.5s** (Q50, Q102–Q103). These are initial parameters to evaluate experimentally, **not measured service-level guarantees**.
+- **FR-WATCH-06 [DECIDED]** If video cannot be embedded or is region-restricted, display an error, let Host skip/replace; no backend video proxy (Q52).
+- **FR-WATCH-07 [PHASE_2]** Integrated YouTube search (possible YouTube Data API/quota), richer Queue UI and enhancements beyond what experimentation requires (Q104).
+
+## 3. Phase 2 — approved target UX, deferred implementation
+
+These were chosen as desired behavior, **not mandatory MVP delivery** after the latest scope correction:
+
+- Dynamic/custom roles, multiple roles per member, permission bitfields, advanced permission overwrites and role hierarchy editing.
+- Rich server templates and Community onboarding/conversion; ANNOUNCEMENT/FORUM/STAGE/MEDIA channel types; sophisticated permission editing UI and draggable category management.
+- Rich messaging: Markdown; standard/custom emoji; images, files, video, link embeds, Tenor GIF, voice messages <=5 min, reaction (<=20 distinct emojis/message; user reaction unique per emoji), quote reply with mention toggle, threads with auto-archive, group DM <=10, friends/privacy/block/message requests, search filters, forward without leaking private source info, pin <=50/channel, saved messages, notification options and typing/unread treatment (Q23–Q32, Q81–Q94).
+- Upload target: <=10 MB/file; external object storage with metadata in PostgreSQL; security scanning before distribution; after delete revoke access immediately and queue storage cleanup. **OPEN:** for MVP block executable files instead of claiming antivirus; storage provider, URL auth, deletion retention schedule (Q82–Q84).
+- Group DM management: members may invite, creator may remove; creator's replacement when leaving is **OPEN** (Q87). Block suspends incoming DM/call/friend requests and collapses content from blocked user in shared servers (Q88–Q90).
+- Account enhancement: user bio/banner/pronouns/theme, per-server profiles, friends, custom status, privacy settings, email verification/forgot password, 2FA, passkey/device sessions, account disable/delete and anonymized `Deleted User` authorship, System Admin tools, PWA, localization, keyboard shortcuts (Q55–Q63).
+- No Nitro billing/subscription feature has been approved. Mentions of official Discord behavior are **comparison notes**, not statements that this project implements them.
+
+## 4. Research workstream — primary deep-engineering investment
+
+### 4.1 Questions and methods
+
+- **R-01:** Quantify playback drift across 4–6 clients and changes around Play/Pause/Seek (Q53, Q107).
+- **R-02:** Measure time-to-converge after a seek, RTT, and behavior under artificial RTT **50/150/300ms**, packet loss **1–5%**, jitter, disconnect/reconnect and late join (Q108).
+- **R-03:** Compare **Hard Seek (`seekTo`)** to **Soft Sync using a supported playback rate** if YouTube IFrame API offers suitable rates. Do **not** assume 0.95x/1.05x is always accepted; probe supported rates and document limitations/fallback (Q106).
+- **R-04:** Standardize telemetry fields `timestamp`, `clientId`/pseudonymous session ID, `driftMs`, `syncMethod`, `rttMs`, action/room/revision, then export **CSV/JSON** for Python/Excel analysis (Q109). Avoid sensitive identifiers where unnecessary.
+- **R-05:** State experiment conditions, clocks/measurement assumptions, sample size/repetitions and summary statistics (mean, median, maximum, percentile, convergence). Do not present proposed targets as observed results.
+
+### 4.2 Acceptance for research (not promised performance)
+
+- Reproducible cases for live sync, out-of-order/duplicate commands, late join, reconnect, YouTube embed denial and autoplay restriction.
+- Logs enable calculation of mean/max drift and convergence. Hard vs Soft can only be compared when API supports at least one appropriate alternate playback rate.
+- Record failures and limitations; hypotheses are distinct from confirmed outcomes.
+
+## 5. Cross-cutting constraints and acceptance criteria
+
+- Backend checks authorization on REST, WebSocket rooms/events, LiveKit token issuance, file access and queued deletion. Private channels must not leak through UI/sidebar, history, search, forwarded source metadata or notifications.
+- Prisma schema and migrations use **PostgreSQL**; do not reset production/user data or change provider. Server creation atomically persists Server + unique inviteCode + owner ADMIN membership + two Categories + all template Channels.
+- `AC-01`: Guest cannot create a Server. The authenticated JWT subject becomes owner without accepting an owner ID from the request. Transaction failure leaves no partial Server, membership, Category, or Channel.
+- `AC-01A`: Every created template matches the approved seed names/types/positions, and PostgreSQL prevents a Channel from referencing a Category in another Server.
+- `AC-02`: User lists only joined servers. Invalid/revoked invitation fails. Pending application grants no channel access.
+- `AC-03`: Role-based endpoint and Socket.IO permissions prevent unauthorized read/write; ban disconnects or revokes existing room access.
+- `AC-04`: Chat message persists before broadcast; retry with same nonce does not create duplicate records; author edit/delete permissions enforced.
+- `AC-05`: Voice join requires CONNECT; reconnect behavior respects 30-second policy; previous room left on channel switch.
+- `AC-06`: Watch Party late join/reconnect obtains latest revision, synchronizes to expected position and rejects stale room control events.
+- `AC-07`: Relevant GitHub CI tests/checks must pass. Integration tests with isolated PostgreSQL validate real constraints; in-memory tests alone are insufficient.
+
+## 6. Open decisions and conflicts requiring explicit approval
+
+| ID | Subject | Decision needed | Blocks |
+|---|---|---|---|
+| OPEN-01 | Community mode details Q66 | Conversion, onboarding and advanced moderation semantics; the feature is confirmed outside Slice 1 | Community Phase 2 |
+| OPEN-02 | Channel move Q77 | Option B says always sync, free text says ask Sync vs Keep permissions; choose one | Channel permission editing |
+| OPEN-04 | Soft-delete retention | Purge scheduling, foreign keys, restoration after account deletion, and admin exceptions | Server deletion |
+| OPEN-05 | Thread | Default auto-archive interval and reopening authority | Threads Phase 2 |
+| OPEN-06 | Upload scanning/storage | AV requirement, blocked types, object storage provider, signed URL policy, cleanup grace period | Attachments Phase 2 |
+| OPEN-07 | Group DM | How new group owner is chosen when creator leaves | Group DM Phase 2 |
+| OPEN-08 | Watch room empty | Pause shared position or continue advancing time during 5-minute grace | Watch Party |
+| OPEN-10 | Research acceptance | Repetition count, drift measurement baseline, exact test instrumentation, success criteria | Experiments |
+| REVIEW-13 | FK delete behavior | RESTRICT for User references and CASCADE for Server-owned children verified on PostgreSQL test/development. Review production impact and soft-delete behavior separately. | Production migration / later server lifecycle |
+
+## 7. Implementation sequence (proposed)
+
+1. **Slice 1 verification gate [VERIFIED]:** FK behavior and additive migration verified on dedicated PostgreSQL test and local development. Integration suite runs only on the dedicated test database.
+2. **Slice 1 [IMPLEMENTED, awaiting review/commit]:** Create/list/detail Server → owner ADMIN membership → two Categories and static Channels → unique inviteCode with five attempts → wizard/sidebar/navigation.
+3. **Slice 2 [PLANNED]:** Owner views, copies or regenerates the code. Users join via invite link → approval/member lifecycle → fixed-role authorization. API and invite-link details are OPEN.
+4. **Slice 3:** Manage Category/Channel and basic private access without introducing dynamic permission machinery.
+5. **Slice 4:** Durable TEXT messaging + Socket.IO delivery and retry/idempotency.
+6. **Slice 5:** Basic LiveKit voice/video with access control.
+7. **Slice 6:** Watch Party: authoritative state/revisions, join/reconnect, control modes, queue and telemetry.
+8. **Research and Phase 2:** run experiments, document measured results, then consider deferred Discord-style features.
+
+> **Important:** This document describes desired behavior and proposed phasing; it does not certify that features are implemented. Check repository source/tests before changing statuses to `IMPLEMENTED`.

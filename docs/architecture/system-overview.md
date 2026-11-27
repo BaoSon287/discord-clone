@@ -1,6 +1,6 @@
 # Kiến trúc hệ thống: hiện tại và dự kiến
 
-**Đối chiếu mã nguồn:** cập nhật 22/11/2026 trên nhánh `refactor/modular-architecture`.
+**Trạng thái SRV-1:** đã triển khai trên nhánh `feature/server-management-slice-1`, đang chờ review/commit. Migration PostgreSQL đã VERIFIED trên database test riêng và development local ngày 24/11/2026. Production migration chưa thực hiện.
 
 ## 1. Phần đã có trong mã nguồn
 
@@ -23,10 +23,12 @@ flowchart LR
 | điều hướng | `/login` | `Login` | SOURCE-VERIFIED |
 | điều hướng | `/register` | `Register` | SOURCE-VERIFIED |
 | điều hướng | `/app` | `ProtectedRoute` → `Dashboard` | SOURCE-VERIFIED |
+| điều hướng | `/servers/:serverId` | `ProtectedRoute` → `ServerDetailPage` | SOURCE-VERIFIED |
 | điều hướng | path khác | chuyển về `/` | SOURCE-VERIFIED |
 
 - Đăng nhập lưu `accessToken` trong `sessionStorage`. `ProtectedRoute` gọi `/api/auth/me` trước khi render `/app`; logout xoá token. Token lỗi trong `ProtectedRoute` chỉ đổi trạng thái và chuyển trang, còn `Dashboard` xoá token khi lời gọi `getMe` thất bại.
-- UI hiện chỉ là màn hình auth và dashboard rỗng; chưa có UI server/channel/chat/voice/video/YouTube.
+- UI có server list, wizard tạo Server ba bước, server bar, Channel sidebar và trang detail placeholder. Messaging, realtime voice/video và YouTube vẫn chưa triển khai.
+- Component test dùng Vitest và React Testing Library cho wizard, chuyển trang sau khi tạo, trạng thái danh sách và thứ tự Category/Channel.
 
 ### Backend
 
@@ -39,25 +41,30 @@ flowchart LR
 | POST | `/api/auth/register` | không | chuẩn hoá email, kiểm tra input, bcrypt cost 12, tạo `User` |
 | POST | `/api/auth/login` | không | kiểm tra bcrypt, phát access token |
 | GET | `/api/auth/me` | Bearer JWT | đọc user theo `sub` |
+| POST | `/api/servers` | Bearer JWT | strict-validate template/name; transaction tạo Server + owner membership + Category/Channel seed |
+| GET | `/api/servers` | Bearer JWT | liệt kê Server theo membership của `sub` |
+| GET | `/api/servers/:serverId` | Bearer JWT | trả Category/Channel có thứ tự nếu `sub` là member; non-member/not-found cùng 404 |
 
 - JWT dùng HS256, `sub = user.id`, thời hạn cố định `1h`; `JWT_SECRET` bắt buộc lúc server khởi động. Chưa có refresh token, cookie, revoke/denylist, session table hay rate limiting.
-- Prisma 7 dùng `@prisma/adapter-pg`. Kết nối được lấy từ `DATABASE_URL`; chỉ model `User` tồn tại.
+- Prisma 7 dùng `@prisma/adapter-pg`. Schema source có `User`, `Server`, `ServerMembership`, `Category`, `Channel` và ba enum Slice 1; migration additive đã chạy thành công trên PostgreSQL test riêng và development local.
 - Không có route `/`; `GET /` sẽ không phải health check. Health check đúng là `/api/health`.
 
-Backend hiện dùng modular monolith theo domain. Luồng auth là:
+Backend hiện dùng modular monolith theo domain. Luồng auth và Server là:
 
 ```text
 auth.routes → auth.controller → auth.service → auth.repository → Prisma → PostgreSQL
+server.routes → server.controller → server.schema → server.service → server.repository → Prisma transaction → PostgreSQL
 ```
 
-- `app.ts` lắp middleware, health route và module auth; `server.ts` chỉ nạp cấu hình và listen.
+- `app.ts` lắp middleware, health route, Auth và Server module; `server.ts` chỉ nạp cấu hình và listen.
 - `core/` chứa cấu hình, JWT và error handling dùng chung; `db/` quản lý Prisma client.
-- `modules/auth/` giữ route, controller, schema, service, repository, middleware và test gần nhau.
-- HTTP tests dùng repository in-memory để bảo vệ contract mà không tác động database thật.
+- `modules/auth/` và `modules/server/` giữ route, controller, schema, service, repository và test gần domain.
+- HTTP/unit tests dùng repository in-memory. PostgreSQL integration suite có guard `TEST_DATABASE_URL` và đã PASS 7/7, SKIP 0 trên database `discord_clone_test` riêng ngày 24/11/2026.
+- Slice 1 tạo và lưu `inviteCode` trong PostgreSQL. Slice 2 sẽ triển khai việc Owner xem, sao chép và tạo lại mã, cùng luồng tham gia server qua link. Chi tiết API và hành vi link còn OPEN.
 
 ### Shared contract
 
-- Workspace `shared/` chứa request/response DTO và Zod schema auth được client/server dùng chung.
+- Workspace `shared/` chứa request/response DTO và Zod schema Auth/Server được client/server dùng chung.
 - Chưa khai báo Socket.IO event contract vì realtime chưa được triển khai.
 
 ### Scripts hiện có
@@ -69,6 +76,7 @@ auth.routes → auth.controller → auth.service → auth.repository → Prisma 
 | server | `build` | `tsc` |
 | server | `typecheck` | `tsc --noEmit` |
 | server | `test` | `vitest run` |
+| server | `test:integration` | PostgreSQL integration test cho Server; cần `TEST_DATABASE_URL` riêng |
 | server | `start` | `node dist/server.js` |
 | server | `prisma:generate` | `prisma generate` |
 | server | `prisma:validate` | `prisma validate` |
@@ -80,6 +88,7 @@ auth.routes → auth.controller → auth.service → auth.repository → Prisma 
 | client | `preview` | `vite preview` |
 | shared | `build` | `tsc -p tsconfig.json` |
 | shared | `typecheck` | `tsc -p tsconfig.json --noEmit` |
+| shared | `test` | `vitest run src` |
 
 Root `package.json` quản lý npm workspaces và cung cấp các lệnh thống nhất `lint`, `typecheck`, `test`, `build`, `check`.
 
@@ -113,10 +122,10 @@ flowchart LR
     F -->|IFrame API| Y[YouTube]
 ```
 
-| Hạng mục | Backlog | Trạng thái code 13/11/2026 |
+| Hạng mục | Backlog | Trạng thái xác minh 24/11/2026 |
 |---|---|---|
-| Server, membership, channel | Issues #3–#11 | PLANNED; chưa có model/route |
-| Role và quyền | #12–#17 | PLANNED |
+| Server, owner membership, Category/Channel seed | Issues #3–#11 | IMPLEMENTED; PostgreSQL test/development runtime VERIFIED 24/11/2026 |
+| Join/member lifecycle và dynamic permission | #12–#17 | PLANNED; MVP chỉ có fixed MembershipRole |
 | Socket.IO, chat, presence, DM | #18–#27 | PLANNED; chưa có dependency Socket.IO |
 | LiveKit voice/video | #28–#36 | PLANNED; chưa có dependency LiveKit |
 | YouTube Watch Together | #37–#45 | PLANNED; chưa có IFrame integration/protocol |
@@ -125,10 +134,10 @@ flowchart LR
 
 ## 4. Giới hạn và rủi ro đã biết
 
-- Chưa có integration test chạy với PostgreSQL test riêng và chưa có Playwright E2E; CI hiện chạy test auth bằng repository in-memory.
+- Browser walkthrough local ngày 24/11/2026 PASS với cả sáu template, sidebar, chuyển server và membership scope. Chưa có Playwright E2E.
 - Frontend lưu bearer token trong JavaScript storage, nên hậu quả XSS có thể gồm đánh cắp token; chưa có CSP và cơ chế thu hồi.
 - Login chưa áp dụng cùng giới hạn độ dài như register; validation hiện được tách trong `modules/auth/auth.schema.ts` nhưng policy giới hạn login vẫn cần được quyết định trước khi thay đổi contract.
 - Lỗi server được `console.error`; cần rà soát logging trước production để tránh lộ dữ liệu ngữ cảnh.
 - CORS hiện chỉ nhận một origin; cấu hình production chưa có.
-- Database không được kiểm tra dữ liệu hay migration live trong đợt này; không chạy lệnh thay đổi dữ liệu.
+- Migration và constraint chỉ được xác minh trên database test riêng và development local; production database chưa được truy cập hoặc thay đổi.
 - Đồng bộ YouTube, latency và voice/video chưa thể đo vì tính năng chưa được triển khai.

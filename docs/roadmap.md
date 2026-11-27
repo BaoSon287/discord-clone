@@ -1,0 +1,268 @@
+# Discord Clone — Implementation Roadmap
+
+**Version:** 1.1 — Slice 1 plan finalized
+
+**Status:** SRV-1 is implemented and awaiting review and commit. Its scope is approved by decisions Q110–Q124.
+
+**Requirements baseline:** `docs/requirements.md` (SRS v2.1)
+
+**Database design source:** `docs/database/data-model-plan.md`
+**Project priority:** An operational small-group Discord-like MVP supporting a rigorous research evaluation of synchronized YouTube playback.
+
+> **Status discipline:** `IMPLEMENTED` only after verifying source code and passing the relevant tests. `REPORTED COMPLETE` denotes earlier project status reports, not an independent live verification. `PLANNED` means no implementation claim. Slice 1 scope is approved, but its remaining OPEN technical choices still require owner approval before schema/code changes.
+
+## 1. Scope guardrails
+
+1. **Depth belongs to the research problem:** invest engineering complexity in watch-party state consistency, synchronization, reconnect, measurement, and network experimentation.
+2. **Supporting features are basic:** account, server, invitation, membership, permissions, text chat and LiveKit voice/video need to function correctly and safely, not replicate all Discord features.
+3. **No scope creep:** the Q110–Q124 MVP baseline uses fixed membership roles, static templates, and basic TEXT/VOICE Categories. Dynamic roles, multiple roles, permission bitfields/advanced overwrites, Community onboarding, and unrelated enhanced UX remain later work.
+4. **Security is never optional:** authentication, server/channel permission checks, safe handling of secrets, storage access restrictions and PostgreSQL migration safety apply to every slice.
+5. **Vertical slices:** each slice delivers a user-observable flow end-to-end (UI → API/events → PostgreSQL or LiveKit → tests). Add only models/components needed for that slice.
+6. **No invented results:** proposed parameters (30-second voice grace, 3-second heartbeat, 1.5-second drift threshold) are design decisions, not measured performance claims.
+7. **No production database reset:** validate migrations against an isolated PostgreSQL database with integration tests.
+
+## 2. Existing baseline (reported; verify in checkout)
+
+| Baseline | Reported condition | Next action |
+|---|---|---|
+| Authentication | Register/login/me, JWT; basic tests | Regression-check before feature work |
+| Code structure | Express modular monolith, React feature-based, shared TypeScript/Zod contracts | Preserve conventions |
+| Database | PostgreSQL + Prisma | Keep provider and existing migrations |
+| CI | Backend, frontend and security checks reported SUCCESS after PR #64 | Verify on current `main` |
+| Agent guidance | Root `AGENTS.md`, architecture documentation | Link approved SRS/roadmap when docs are committed |
+| Core Discord features | SRV-1 Server creation and channel seeds implemented. Channel management, messages, Socket.IO, LiveKit and Watch Party are planned. | Continue through the later slices after SRV-1 review |
+
+### Preparation gate — DOC-0: Review persistence safety
+
+**Outcome:** the approved Q110–Q124 baseline is discoverable and the implemented Slice 1 schema/API has been reviewed for test and development migration.
+
+- Review the implemented FK policy: RESTRICT User references and CASCADE Server-owned Membership/Category/Channel rows.
+- Use the approved six-template catalog exactly as recorded in `docs/requirements.md`; template seed content is no longer OPEN.
+- Keep `docs/database/data-model-plan.md` as the single database design source.
+- Keep PostgreSQL, Prisma, current JWT behavior, and the modular-monolith conventions unchanged.
+- Use a short-lived branch such as `docs/requirements-roadmap`; review and merge after checks. No implicit push/merge.
+
+**Acceptance:** requirements are traceable through Q124; links are valid; the three primary documents agree; `git diff --check` passes; documentation finalization does not change schema/source.
+
+## 3. MVP vertical slices
+
+### Slice 1 — SRV-1: Server Management foundation
+
+**User outcome:** an authenticated user chooses one of six templates, creates a named Server, enters the new Server immediately, and sees its seeded TEXT/VOICE sidebar. The Server also appears in the user's server list.
+
+**Verification (24/11/2026):** PostgreSQL migration VERIFIED on isolated test and local development. PostgreSQL integration PASS 7/7, SKIP 0. Browser walkthrough PASS for all six templates. Production migration has not been run.
+
+**In scope**
+- `POST /api/servers` with authenticated `templateKey` + trimmed Unicode server name (2–100 characters). Never accept ownerId, inviteCode, role, or imageUrl from the client in Slice 1.
+- `GET /api/servers` returns only Servers for which the authenticated user has a membership; `GET /api/servers/:serverId` returns ordered Category/Channel detail with the same membership scope.
+- Exactly six static TypeScript template definitions: GAMING, FRIENDS, STUDY_GROUP, COMMUNITY, CREATOR, CREATE_MY_OWN.
+- Each template creates `Text Channels` (position 0), `Voice Channels` (position 1), and its approved ordered TEXT/VOICE Channels.
+- Atomically persist Server + cryptographically random 12-character unique inviteCode + owner ADMIN membership + Categories + Channels. Slice 1 invite support ends at code generation and persistence.
+- Separate `Category` and `Channel` models. PostgreSQL must prevent a Channel from referencing a Category belonging to another Server.
+- Three-step frontend wizard, default avatar derived from name, loading/error/success states, basic server list/sidebar, and navigation into the created Server.
+- Shared Zod contract, backend unit/HTTP tests, isolated-PostgreSQL constraint/transaction tests, and frontend behavior tests.
+
+**Acceptance**
+- Missing/invalid JWT is rejected using existing Auth behavior; owner ID always comes from JWT `sub`.
+- Unknown template, whitespace-only name, or normalized name outside 2–100 characters is rejected through Zod/server validation.
+- Every template produces the exact approved names, types, Category assignment, and positions.
+- Owner has both `Server.ownerId` and one `ServerMembership(role=ADMIN)`; regular fixed roles are ADMIN/MODERATOR/MEMBER and no dynamic Role rows exist.
+- A forced failure at any write leaves no partial Server, membership, Category, or Channel.
+- Invite codes are secure, URL-safe, 12 characters, unique, and collision retries are bounded.
+- A database constraint rejects cross-server Category assignment; list/detail access is membership scoped.
+- Isolated PostgreSQL integration tests confirm real constraints; existing Auth regressions and root checks pass.
+
+**Dependencies:** current Auth/JWT, approved static seeds, and a dedicated PostgreSQL test database for migration/integration verification. No new external service is needed; invite generation uses the Node.js cryptographic runtime.
+
+**Do not build now:** join by invite, approval, kick/ban, upload, edit/delete/soft-delete, invite regeneration, drag/drop reordering, messaging/realtime voice, dynamic roles, permission bitfields/advanced overwrites, advanced Channel types, or Community onboarding.
+
+### Slice 2 — MEM-2: Invite, join, leave, minimum access control
+
+**Status:** PLANNED. Owner viewing, copying and regenerating the invite code, and joining through an invite link, are approved for MEM-2. Their API and detailed link behavior remain OPEN.
+
+**User outcome:** a second user can join a server using its persistent invite and lose access on removal.
+
+**In scope**
+- Let the Owner view, copy and regenerate the Server invite code. Users join through its invite link. Regeneration replaces the code and invalidates the old value.
+- Member joins, sees their membership, leaves; kick vs ban enforced; no role restoration on rejoin.
+- Optional approval flag: applicant enters `PENDING`, sees only server name/image and application status until approved.
+- Enforce the fixed ADMIN/MODERATOR/MEMBER policy; new regular members receive MEMBER and owner authority remains separate from ADMIN.
+- Consistent membership checks in REST and subsequent Socket.IO/LiveKit integration paths.
+
+**Acceptance**
+- Invalid/revoked invite fails; a banned account cannot rejoin.
+- A pending applicant cannot retrieve channel data or messages.
+- Permission to approve, kick or ban is checked on backend; unauthorized actions fail.
+- Join requests and membership transitions withstand concurrency without duplicate active memberships.
+
+**Dependencies:** SRV-1.
+
+**Do not build now:** dynamic/custom roles, multiple roles per member, permission bitfields, full role-management UI, public discovery, or advanced hierarchy editing.
+
+### Slice 3 — CHAN-3: TEXT/VOICE channels and basic private access
+
+**User outcome:** authorized members can browse text and voice channels; private channels remain invisible/inaccessible.
+
+**In scope**
+- Reuse the Category/Channel records seeded in Slice 1; add authorized create/rename/delete/reorder management for `TEXT` and `VOICE` only.
+- Essential permission checks: `VIEW_CHANNEL`, `SEND_MESSAGES`, `CONNECT`, and channel management.
+- Private channel hidden from sidebar and rejected by direct API route for unauthorized members.
+- Use fixed membership roles for MVP checks; do not introduce dynamic Role/MemberRole persistence in this slice.
+
+**Acceptance**
+- Unauthorized user cannot list private channel, read history or join its voice room by guessing IDs.
+- Owner/authorized manager can change permitted channel settings.
+- PostgreSQL constraints confirm channels belong to the correct server and valid Category.
+
+**Dependencies:** MEM-2.
+
+**Decision gate:** exact move-to-Category sync behavior **OPEN-02 / Q77** is deferred if drag-and-drop/sync is not in MVP; otherwise settle before coding.
+
+**Do not build now:** Forum, Stage, Media, Announcement, complete overwrite editor, drag/drop sync UX.
+
+### Slice 4 — CHAT-4: Persistent real-time text messaging
+
+**User outcome:** two authorized members exchange messages instantly in the same TEXT channel and see history after refreshing.
+
+**In scope**
+- Paginated message history from PostgreSQL; send/receive via Socket.IO.
+- Authenticate socket connections; authorize every join/send/event; remove access after kick/ban.
+- Persist before broadcast; client nonce/idempotency for safe retry; clear pending/error UI.
+- Author edits/deletes own message; show `(edited)`; delete disappears from UI. Enforce 2,000-character standard limit.
+
+**Acceptance**
+- Two client sessions exchange a message; refresh restores the persisted history.
+- Unauthorized socket event or HTTP request cannot read/write a channel.
+- Repeated send with same nonce produces a single persisted message and consistent acknowledgement.
+- Client reconnect can recover missing history without duplication.
+
+**Dependencies:** CHAN-3.
+
+**Do not build now:** advanced DM, uploads, GIF/Tenor, voice notes, thread, forwarding, full-text search, rich notifications.
+
+### Slice 5 — VOICE-5: Basic LiveKit voice/video
+
+**User outcome:** 4–6 authorized people can join a VOICE channel, hear each other and optionally enable camera.
+
+**In scope**
+- Check `CONNECT` before issuing short-lived LiveKit token; join/leave; participant list; mic/camera toggle.
+- Mic on unless remembered self-mute, camera off by default; preserve distinct self/server mute and deafen semantics as relevant.
+- User is in only one voice channel at a time. Switching abandons old channel; failure in new channel does not auto-return.
+- Reconnect/presence state with selected 30-second grace; no recording.
+
+**Acceptance**
+- Authorized test accounts connect; unauthorized, banned, kicked members cannot join or retain unauthorized participation.
+- Selected mic/camera defaults are honored; moderator removal does not override self-mute.
+- Disconnect/reconnect and 30-second timeout can be exercised and logged.
+- Test the planned small-group load (4–6); do not infer capability for 99 users from the UI limit.
+
+**Dependencies:** CHAN-3, membership checks.
+
+**Do not build now:** four simultaneous screen-shares, push-to-talk, advanced audio processing, full moderator controls, complex video layouts.
+
+### Slice 6 — WATCH-6: Watch Party research-ready functional core
+
+**User outcome:** authorized members in one VOICE channel watch the same embeddable YouTube video together.
+
+**In scope**
+- Embedded player with input by YouTube URL; no media download/re-stream from backend.
+- Authoritative room state: `videoId`, playback position, `isPlaying`, server timestamp, increasing revision, active host and queue.
+- Permissions to start using `USE_ACTIVITIES`; modes Everyone Controls and Only Host; local-only deviation + Sync button when locked.
+- Shared Play/Pause/Seek, queue add/reorder/remove, next video; host handover: earliest-joined Moderator, else earliest participant.
+- Join-late and reconnect align to latest state; stale/duplicate commands cannot overwrite newer revision.
+- Handle browser autoplay restrictions and unembeddable YouTube videos as nonfatal errors.
+- 3-second heartbeat and 1.5-second correction threshold as initial, changeable research parameters.
+- Keep empty-party state for five minutes before cleanup; **OPEN-08:** whether logical playback time advances while empty must be settled.
+
+**Acceptance**
+- Two or more clients observe a consistent video/queue after state changes.
+- Late join and reconnect recover authoritative video and position.
+- Simulated out-of-order/duplicate commands are rejected deterministically.
+- Permission mode changes correctly gate shared-room operations.
+- No backend streaming or storage of YouTube media.
+
+**Dependencies:** VOICE-5, CHAT-4 transport patterns, member/channel authorization.
+
+**Do not build now:** YouTube Data API search, advanced recommendations, large-scale party management.
+
+## 4. Research track — NCKH-7 (primary technical deliverable)
+
+**Research question:** how accurately and quickly can clients converge to shared playback under variable network conditions using event synchronization and periodic correction?
+
+**Instrument before experiments**
+- Log pseudonymous `clientId`, session/room revision, action, client/server timestamps, player position, expected position, `driftMs`, `syncMethod`, `rttMs`, reconnect/convergence event; export CSV/JSON.
+- Define precisely how expected position is calculated from authoritative room state and server time, what constitutes convergence, and how clock offset/measurement error is handled.
+
+**Experiment matrix (proposed; refine in research protocol)**
+- 4–6 participant clients.
+- RTT 50, 150, 300 ms; packet loss 1–5%; jitter; pause/seek bursts; late join; disconnect/reconnect.
+- Compare Hard Seek (`seekTo`) against playback-rate-based Soft Sync **only if** YouTube returns an appropriate supported playback rate via `getAvailablePlaybackRates()`. Do not assume `0.95x` and `1.05x` work.
+- Repeat scenarios and report average, median, maximum, percentile drift, and convergence times. Repetition counts and quantitative pass/fail thresholds remain **OPEN-10**.
+
+**Research acceptance**
+- At least one reproducible experiment log and a documented environment/procedure for each selected scenario.
+- CSV/JSON exports can be independently analyzed in Python/Excel; plots compare conditions, not fabricated outcomes.
+- Document failures, API restrictions and measurement uncertainty; distinguish observed outcomes from targets.
+- Provide report sections: problem, system model, algorithm, hypotheses, apparatus, scenarios, results, limitations, conclusions.
+
+**Dependencies:** WATCH-6; research instrumentation should begin during WATCH-6, not be retrofitted afterward.
+
+## 5. Phase 2 / backlog (no required MVP commitment)
+
+- Server: image upload, richer template editor, Community mode conversion/onboarding, drag/drop permission sync, soft-delete/restore, and account/server lifecycle extras.
+- Roles/permissions: dynamic/custom roles, multiple roles per member, permission bitfields, advanced overwrites, and fully detailed hierarchy UI.
+- Channels: ANNOUNCEMENT/FORUM/STAGE/MEDIA, full Channel/Category permission overwrite editor.
+- Messages: DMs/groups, rich Markdown, custom emoji/reactions, reply/thread, file uploads/scanning/CDN, voice messages, Tenor GIF, pin, search, forwarded messages and notification options.
+- Voice: screen-share (including four streams cap), sound processing, device preferences/PTT, advanced moderation, layouts, greater load.
+- Account/platform: friends, profiles/themes, email verification and recovery, 2FA, devices, privacy controls, system administration, PWA.
+- Watch Party: integrated YouTube search and enhanced queue experience.
+
+**Exception:** move a Phase 2 feature into an earlier slice only with explicit product-owner approval and documented dependency/research justification.
+
+## 6. Outstanding decisions register
+
+| ID | Decision / reference | Earliest blocking slice | Handling |
+|---|---|---|---|
+| OPEN-01 | Community mode switch and onboarding (Q66) | Phase 2 | Do not implement unsupported details |
+| OPEN-02 | Moving channels between categories: always sync vs prompt (Q77) | CHAN-3 *if implementing move/sync UI* | Ask owner before implementation |
+| OPEN-04 | 30-day server soft-delete purge/restoration edge cases | Later server lifecycle slice | Define retention and recovery behavior before coding |
+| OPEN-05 | Thread auto-archive defaults | Phase 2 | Defer |
+| OPEN-06 | Upload scanning/object-storage/signed URLs/cleanup grace | Phase 2 | Defer; enforce security before any upload ships |
+| OPEN-07 | Group DM creator replacement | Phase 2 | Defer |
+| OPEN-08 | Empty Watch Party: advance or pause logical playback during five-minute grace | WATCH-6 | Obtain owner decision |
+| OPEN-10 | Experiment repetition counts, drift baseline, exact success thresholds | NCKH-7 | Define in research protocol before experiments |
+| REVIEW-13 | FK delete actions use RESTRICT for User references and CASCADE for Server-owned children | Production migration / later server lifecycle | VERIFIED on test and development. Review production and soft-delete impact separately. |
+
+## 7. Slice 1 implementation and verification
+
+| Step | Files | Status or dependency | Acceptance |
+|---|---|---|---|
+| 1. Shared contracts / Zod | `shared/src/contracts/server.ts`, `shared/src/index.ts`; focused contract tests | DONE IN SOURCE | Only templateKey/name are accepted; name trim/Unicode length and six template values are shared by client/server. |
+| 2. Prisma schema | `server/prisma/schema.prisma` | DONE IN SOURCE; REVIEW-13 | UUID Membership PK, Prisma ServerTemplate enum, MembershipRole, ChannelType, Server, ServerMembership, Category, and Channel; User/Auth fields preserved. |
+| 3. Review SQL migration | `server/prisma/migrations/20261124090000_add_server_management/migration.sql` | VERIFIED on isolated test and local development | Additive SQL only; reviewed enums/tables/FKs/unique/indexes; composite Category FK prevents cross-server Channel assignment; historical migration unchanged. |
+| 4. Static templates | `server/src/modules/server/server.templates.ts` and focused test | Shared template values and approved catalog | All six templates resolve deterministically to the exact Category/Channel names, types, and zero-based positions; no Template table or dynamic roles. |
+| 5. Repository | `server/src/modules/server/server.repository.ts` | Generated Prisma client | Explicit selects omit sensitive User fields; list is membership scoped; transaction operations accept a Prisma transaction client rather than controlling HTTP behavior. |
+| 6. Service / transaction | `server/src/modules/server/server.service.ts`, invite generator in the owning module | DONE IN SOURCE | JWT-derived owner only; secure 12-character URL-safe code; at most five inviteCode P2002 attempts; one Prisma transaction writes the complete aggregate. |
+| 7. Schema/controller/route/composition | `server/src/modules/server/server.schema.ts`, `server.controller.ts`, `server.routes.ts`, `server/src/app.ts` | DONE IN SOURCE | POST/list/detail routes use requireAuth and existing JSON/error conventions; detail not-found and non-member both return 404. |
+| 8. Backend tests | focused tests beside `server/src/modules/server/` | PostgreSQL integration PASS 7/7, SKIP 0 on dedicated test database | Cover auth, validation, six seeds, owner ADMIN membership, collision retry/exhaustion, rollback, uniqueness, composite FK, membership-scoped reads, and Auth regression. |
+| 9. Frontend wizard/sidebar | `client/src/features/server/` (pages, API and tests), `client/src/app/App.tsx` | Component tests and six-template browser walkthrough | Three-step flow, derived avatar preview, validation/loading/error/success, navigate to new Server, refreshable basic sidebar; no upload or management controls. |
+| 10. Regression and delivery checks | root scripts; generated Prisma client only through `npm run generate` | All focused checks green | Review migration/diff, run Prisma validate/generate, focused tests, `npm run check`, isolated PostgreSQL suite, and report PASS/FAIL/NOT RUN honestly. |
+
+The implementation followed this order: contract → persistence → template/domain logic → HTTP → frontend.
+
+## 8. Release and verification rules
+
+**For every slice**
+
+1. Update the relevant functional requirements and database plan only for the slice's needs.
+2. Implement backend validation, authorization and database constraints before declaring UI flow complete.
+3. Add unit tests for business logic, integration tests on isolated PostgreSQL for persistence and permission checks, and an end-to-end happy path where practical.
+4. Run `npm ci`, `npm run check`, Prisma generate/validate and relevant isolated-db integration tests; do not report PASS for skipped commands.
+5. Review changes, open PR from a short-lived `feature/...` branch; merge only after CI/review. Keep `main` stable.
+6. Record `IMPLEMENTED`, `PASS`, `NOT RUN`, `PLANNED`, and empirical findings honestly.
+
+**Definition of MVP done:** authorized users create/join a server, enter TEXT/VOICE, exchange persistent text, communicate by voice, start and synchronize an embeddable YouTube video, and recover from late join/reconnect; essential permissions and PostgreSQL integrity are tested.
+
+**Definition of research done:** the synchronization mechanism has reproducible tests under selected network disturbances; telemetry and analysis are documented and provide measured evidence, including API limitations.
+
+**Next actionable work:** review the SRV-1 diff and verification results before committing. Run the PostgreSQL integration suite only with a verified, dedicated `TEST_DATABASE_URL`. Production migration and MEM-2 require their own review.

@@ -4,13 +4,12 @@
 
 ## Trạng thái hiện tại
 
-- Đã có màn hình React cho đăng ký, đăng nhập, route `/app` được bảo vệ và logout cơ bản.
-- Đã có Express API `register`, `login`, `me` và health check.
-- Đã cấu hình PostgreSQL + Prisma với migration đầu tiên chỉ tạo bảng `User`.
-- Backend auth đã được tổ chức theo modular monolith: route → controller → service → repository → Prisma.
-- Frontend auth đã được tổ chức theo feature; DTO auth dùng chung nằm trong workspace `shared/` và được kiểm tra bằng Zod.
-- Đã có characterization tests cho HTTP auth và API client; GitHub Actions kiểm tra backend, frontend và secret.
-- Server/channel, role, realtime messaging, voice/video và đồng bộ YouTube **chưa được triển khai**.
+- Đã có màn hình React cho đăng ký, đăng nhập, server list, wizard tạo Server ba bước, sidebar và route Server detail được bảo vệ.
+- Express có health/Auth API và `POST/GET /api/servers`, `GET /api/servers/:serverId` dùng bearer JWT hiện tại.
+- Prisma schema và additive migration có `Server`, owner `ServerMembership`, `Category`, `Channel` cùng fixed enums; migration Slice 1 đã được xác minh trên PostgreSQL test riêng và database development local ngày 24/11/2026.
+- Backend Auth/Server được tổ chức theo modular monolith: route → controller → schema/service → repository → Prisma.
+- Shared workspace chứa DTO/Zod Auth và Server; HTTP/unit/API-client tests bảo vệ contract hiện tại.
+- Join bằng invite, member moderation, dynamic permission, realtime messaging, voice/video và đồng bộ YouTube **chưa được triển khai**.
 - Các chức năng realtime vẫn chưa có E2E test; kết quả kiểm kê cũ nằm tại [biên bản 13/11/2026](docs/testing/verification-2026-11-13.md).
 
 ## Công nghệ
@@ -98,9 +97,10 @@ npm --prefix client run build
 npm run generate
 npm test
 npm run check
+npm run test:integration --workspace server # cần TEST_DATABASE_URL test riêng
 ```
 
-Các test HTTP hiện dùng repository in-memory nên không đọc, ghi hoặc reset PostgreSQL. Chỉ chạy test database thật khi có `TEST_DATABASE_URL` trỏ tới database test riêng.
+Test mặc định dùng repository in-memory và skip PostgreSQL suite khi thiếu `TEST_DATABASE_URL`; chúng không đọc, ghi hoặc reset database development. Chỉ chạy integration test khi target đã được xác minh là database test riêng và migration đã được deploy vào target đó.
 
 ## Cấu trúc
 

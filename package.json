@@ -13,7 +13,7 @@
     "generate": "npm run build --workspace shared && npm run prisma:generate --workspace server",
     "lint": "npm run lint --workspace server && npm run lint --workspace client",
     "typecheck": "npm run generate && npm run typecheck --workspace server && npm run typecheck --workspace client",
-    "test": "npm run generate && npm run test --workspace server && npm run test --workspace client",
+    "test": "npm run generate && npm run test --workspace shared && npm run test --workspace server && npm run test --workspace client",
     "build": "npm run generate && npm run build --workspace server && npm run build --workspace client",
     "check": "npm run lint && npm run typecheck && npm run test && npm run build"
   },

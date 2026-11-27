@@ -52,18 +52,22 @@ Repository là npm workspaces gồm `client`, `server`, `shared`. Dùng root scr
 - `POST /api/auth/login`.
 - `GET /api/auth/me` với bearer JWT.
 - UI đăng ký, đăng nhập, route `/app` được bảo vệ và logout phía client.
-- Prisma schema và migration PostgreSQL hiện chỉ có model `User`.
-- Shared DTO/Zod schema cho auth.
-- Test contract auth bằng repository in-memory; CI backend, frontend và secret scanning.
+- `POST /api/servers`, `GET /api/servers`, `GET /api/servers/:serverId` với JWT và membership scope.
+- UI server list, wizard ba bước, sidebar và Server detail placeholder.
+- SRV-1 đã triển khai, đang chờ review/commit. Migration PostgreSQL đã VERIFIED trên database test riêng và development local ngày 24/11/2026. Production migration chưa thực hiện.
+- Prisma schema/migration Slice 1 có `Server`, `ServerMembership`, `Category`, `Channel` và fixed enums.
+- Shared DTO/Zod schema cho Auth và Server.
+- Test contract Auth/Server dùng repository in-memory. PostgreSQL integration trên database test riêng PASS 7/7, SKIP 0. Browser walkthrough ngày 24/11/2026 PASS với cả sáu template. Component tests dùng Vitest và React Testing Library.
+- Slice 1 chỉ tạo và lưu `inviteCode`. Slice 2 sẽ triển khai việc Owner xem, sao chép và tạo lại mã, cùng luồng tham gia server qua link. Chi tiết API và hành vi link còn OPEN.
 
 ### Đang lên kế hoạch, chưa được xem là đã triển khai
 
-- Server, membership, role và permission.
-- Channel, message, direct message, presence và moderation.
+- Join/member lifecycle, dynamic role và permission.
+- Channel management, message, direct message, presence và moderation.
 - Socket.IO/realtime và Redis.
 - LiveKit voice/video.
 - YouTube Watch Together.
-- PostgreSQL integration test dùng database test riêng và Playwright E2E.
+- Playwright E2E.
 
 Không tạo module, event, schema, migration hoặc thư mục rỗng cho hạng mục PLANNED nếu task hiện tại không triển khai hạng mục đó. Dependency xuất hiện trong kế hoạch không đồng nghĩa được phép cài đặt.
 
