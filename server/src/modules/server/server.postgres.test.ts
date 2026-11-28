@@ -1,7 +1,17 @@
+import type { ChatClientEvents, ChatServerEvents, Message, MessageChannel } from "@discord-clone/shared";
+import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import jwt from "jsonwebtoken";
+import { io, type Socket } from "socket.io-client";
+import { getJwtSecret } from "../../core/config/env.js";
+import { MessageRepository } from "../messages/message.repository.js";
+import { attachMessageSocket } from "../messages/message.socket.js";
+import { RealtimeAccess } from "../messages/realtime-access.js";
 import type { ServerSummary, ServerTemplate } from "@discord-clone/shared";
 import { PrismaPg } from "@prisma/adapter-pg";
 import request from "supertest";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../app.js";
 import { createAccessToken } from "../../core/security/jwt.js";
 import { PrismaClient } from "../../generated/prisma/client.js";
@@ -44,6 +54,7 @@ describeWithPostgres("server PostgreSQL integration", () => {
   });
 
   beforeEach(async () => {
+    await prisma.message.deleteMany();
     await prisma.channel.deleteMany();
     await prisma.category.deleteMany();
     await prisma.serverMembership.deleteMany();
@@ -689,6 +700,378 @@ describeWithPostgres("server PostgreSQL integration", () => {
       expect(await prisma.serverBan.count()).toBe(0);
       expect(await member(applicant)).toBeNull();
       expect(await prisma.serverJoinRequest.findUnique({ where: { id: pending.requestId } })).toMatchObject({ status: "PENDING" });
+    });
+  });
+
+  describe("CHAT-4 messages", () => {
+    type ChatClient = Socket<ChatServerEvents, ChatClientEvents>;
+    let server: Awaited<ReturnType<ServerService["create"]>>;
+    let channel: MessageChannel;
+    let voiceId: string;
+    let categoryId: string;
+    let memberId: string;
+    let messages: MessageRepository;
+    let access: RealtimeAccess;
+    let membership: MembershipService;
+    let app: ReturnType<typeof createApp>;
+    let sockets: ChatClient[];
+    let closeSocketServer: (() => Promise<void>) | undefined;
+    const auth = (userId: string) => `Bearer ${createAccessToken(userId)}`;
+    const input = (body: string) => ({ ...channel, body, clientMessageId: randomUUID() });
+    const historyPath = () => `/api/servers/${channel.serverId}/channels/${channel.channelId}/messages`;
+    const membersPath = () => `/api/servers/${channel.serverId}/members`;
+    const read = (userId = ownerId) => request(app).get(historyPath()).set("Authorization", auth(userId));
+
+    beforeEach(async () => {
+      process.env.JWT_SECRET ??= "test-only-jwt-secret";
+      server = await new ServerService(repository, () => "TextChat0001").create(ownerId, { name: "Text chat", templateKey: "GAMING" });
+      categoryId = server.categories[0]!.id;
+      channel = { serverId: server.id, channelId: server.categories[0]!.channels[0]!.id };
+      voiceId = server.categories[1]!.channels[0]!.id;
+      const member = await prisma.serverMembership.create({ data: { serverId: server.id, userId: otherUserId, role: "MEMBER" } });
+      memberId = member.id;
+      messages = new MessageRepository(prisma);
+      configureRealtime();
+      sockets = [];
+    });
+
+    function configureRealtime(chatLimit?: number) {
+      access = new RealtimeAccess(chatLimit);
+      membership = new MembershipService(new MembershipRepository(prisma), undefined, undefined, access);
+      app = createApp({
+        messages, realtimeAccess: access, membershipService: membership,
+        channelService: new ChannelService(new ChannelRepository(prisma), access)
+      });
+    }
+
+    afterEach(async () => {
+      for (const socket of sockets) socket.disconnect();
+      await closeSocketServer?.();
+      closeSocketServer = undefined;
+    });
+
+    async function listen() {
+      const http = createServer(app);
+      const realtime = attachMessageSocket(http, messages, access, "http://localhost:5173");
+      closeSocketServer = async () => { await realtime.close(); };
+      await new Promise<void>((resolve) => { http.listen(0, "127.0.0.1", resolve); });
+      return `http://127.0.0.1:${(http.address() as AddressInfo).port}`;
+    }
+
+    function client(url: string, token: string): ChatClient {
+      const socket: ChatClient = io(url, { auth: { token }, autoConnect: false, forceNew: true });
+      sockets.push(socket);
+      return socket;
+    }
+
+    async function connect(socket: ChatClient) {
+      await new Promise<void>((resolve, reject) => {
+        socket.once("connect", () => resolve());
+        socket.once("connect_error", reject);
+        socket.connect();
+      });
+    }
+
+    const subscribe = (socket: ChatClient, selection = channel) =>
+      socket.timeout(2000).emitWithAck("channel:subscribe", selection);
+    const send = (socket: ChatClient, payload = input("Message")) =>
+      socket.timeout(2000).emitWithAck("message:send", payload);
+    const persist = (payload: ReturnType<typeof input>) => messages.send(ownerId, payload, () => undefined);
+
+    it("validates HTTP cursors and scopes history by JWT, server, TEXT type and membership without a write lock", async () => {
+      const foreign = await new ServerService(repository, () => "TextChat0002").create(otherUserId, { name: "Foreign", templateKey: "GAMING" });
+      await request(app).get(historyPath()).expect(401);
+      await read().query({ before: "1", after: "0" }).expect(400);
+      await read().query({ limit: 101 }).expect(400);
+      await read().query({ after: "9223372036854775808" }).expect(400);
+      await read().query({ userId: ownerId }).expect(400);
+      await request(app).get(`/api/servers/${server.id}/channels/${voiceId}/messages`).set("Authorization", auth(ownerId)).expect(404);
+      await request(app).get(`/api/servers/${server.id}/channels/${foreign.categories[0]!.channels[0]!.id}/messages`)
+        .set("Authorization", auth(ownerId)).expect(404);
+      await request(app).get(`/api/servers/${server.id}/channels/no-id/messages`).set("Authorization", auth(ownerId)).expect(400);
+      await membership.leave(server.id, otherUserId);
+      await read(otherUserId).expect(404);
+      await new MembershipRepository(prisma).withTransaction(async (tx) => {
+        await tx.lockServer(server.id);
+        await read().timeout(1500).expect("Cache-Control", "private, no-store").expect(200, { messages: [], nextCursor: null, hasMore: false });
+      });
+    });
+
+    it("allocates contiguous sequences under concurrent sends, dedupes only matching input, and paginates in both directions", async () => {
+      const first = input("  Xin chào 👋  ");
+      const [a, b, ...rest] = await Promise.all([
+        persist(first), persist(first), persist(input("Hai")), persist(input("Ba")), persist(input("Bốn"))
+      ]);
+      expect(a.message).toEqual(b.message);
+      expect([a.isNew, b.isNew].sort()).toEqual([false, true]);
+      expect(rest.every(({ isNew }) => isNew)).toBe(true);
+      await expect(persist({ ...first, body: "different" })).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+
+      const latest = await read(otherUserId).query({ limit: 2 }).expect(200);
+      expect(latest.body).toMatchObject({ nextCursor: "3", hasMore: true });
+      expect(latest.body.messages.map((message: Message) => message.sequence)).toEqual(["3", "4"]);
+      const older = await read().query({ limit: 2, before: "3" }).expect(200);
+      expect(older.body).toMatchObject({ nextCursor: null, hasMore: false });
+      expect(older.body.messages.map((message: Message) => message.sequence)).toEqual(["1", "2"]);
+      const forward = await read().query({ limit: 1, after: "0", through: "2" }).expect(200);
+      expect(forward.body).toMatchObject({ nextCursor: "1", hasMore: true, messages: [{ sequence: "1" }] });
+      const bounded = await read().query({ after: "1", through: "2" }).expect(200);
+      expect(bounded.body).toMatchObject({ nextCursor: null, hasMore: false, messages: [{ sequence: "2" }] });
+      expect([...older.body.messages, ...latest.body.messages]).toContainEqual(a.message);
+      expect(a.message.author).toEqual({ id: ownerId, username: "integration_owner", avatarUrl: null });
+      const { channelId, clientMessageId, body, sequence } = a.message;
+      const conflicting = { channelId, clientMessageId, body, sequence: BigInt(sequence), authorId: ownerId };
+      await expect(prisma.message.create({ data: { ...conflicting, clientMessageId: randomUUID() } })).rejects.toMatchObject({ code: "P2002" });
+      await expect(prisma.message.create({ data: { ...conflicting, sequence: 99n } })).rejects.toMatchObject({ code: "P2002" });
+      const secondAuthor = await messages.send(otherUserId, first, () => undefined);
+      expect(secondAuthor.message.sequence).toBe("5");
+    });
+
+    it("rolls back sequence on insert failure and protects nonempty channels at the API and database boundaries", async () => {
+      await expect(persist(input("forced invalid PostgreSQL text\u0000"))).rejects.toThrow();
+      expect(await prisma.channel.findUnique({ where: { id: channel.channelId } })).toMatchObject({ nextMessageSequence: 1n });
+      expect(await prisma.message.count()).toBe(0);
+      expect((await persist(input("retained"))).message.sequence).toBe("1");
+      const path = `/api/servers/${server.id}/categories/${categoryId}/channels/`;
+      await request(app).delete(path + channel.channelId).set("Authorization", auth(ownerId))
+        .expect(409).expect(({ body }) => expect(body.code).toBe("CHANNEL_HAS_MESSAGES"));
+      await expect(prisma.channel.delete({ where: { id: channel.channelId } })).rejects.toMatchObject({ code: "P2003" });
+      await expect(prisma.user.delete({ where: { id: ownerId } })).rejects.toMatchObject({ code: "P2003" });
+      const empty = server.categories[0]!.channels[1]!.id;
+      await request(app).delete(path + empty).set("Authorization", auth(ownerId)).expect(200, { ok: true });
+      const positions = await prisma.channel.findMany({
+        where: { categoryId }, orderBy: { position: "asc" }, select: { position: true }
+      });
+      expect(positions.map(({ position }) => position)).toEqual([0, 1]);
+    });
+
+    it("serializes send and deletion so an empty channel is either deleted or protected by its durable first message", async () => {
+      const path = `/api/servers/${server.id}/categories/${categoryId}/channels/${channel.channelId}`;
+      const [deleted, sent] = await Promise.all([
+        request(app).delete(path).set("Authorization", auth(ownerId)),
+        persist(input("competing")).then(() => true, (error: { code?: string }) => {
+          expect(error.code).toBe("CHANNEL_UNAVAILABLE");
+          return false;
+        })
+      ]);
+      expect(deleted.status).toBe(sent ? 409 : 200);
+      expect(await prisma.message.count()).toBe(sent ? 1 : 0);
+    });
+
+    it("rechecks authorization after a send waits for the shared PostgreSQL server lock", async () => {
+      let outcome!: Promise<unknown>;
+      await new MembershipRepository(prisma).withTransaction(async (tx) => {
+        await tx.lockServer(server.id);
+        outcome = messages.send(otherUserId, input("Denied after lock"), () => undefined)
+          .then(() => null, (error: unknown) => error);
+        await vi.waitFor(async () => {
+          const [activity] = await prisma.$queryRaw<{ waiting: boolean }[]>`
+            SELECT EXISTS (
+              SELECT 1 FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FOR UPDATE%'
+            ) AS waiting
+          `;
+          expect(activity?.waiting).toBe(true);
+        }, { timeout: 1500 });
+        await tx.createBan(server.id, otherUserId);
+        await tx.removeMember(memberId);
+      });
+      expect(await outcome).toMatchObject({ code: "CHANNEL_UNAVAILABLE" });
+      expect(await prisma.message.count()).toBe(0);
+      expect((await persist(input("First authorized message"))).message.sequence).toBe("1");
+    });
+
+    it("exchanges persisted messages, catches up after reconnect and acknowledges duplicate retries without rebroadcast", async () => {
+      const url = await listen();
+      const owner = client(url, createAccessToken(ownerId));
+      const member = client(url, createAccessToken(otherUserId));
+      await Promise.all([connect(owner), connect(member)]);
+      expect(await subscribe(member, { ...channel, channelId: voiceId })).toMatchObject({ ok: false, error: { code: "CHANNEL_UNAVAILABLE" } });
+      await expect(send(owner, { ...input("spoof"), authorId: otherUserId } as ReturnType<typeof input>))
+        .resolves.toMatchObject({ ok: false, error: { code: "INVALID_PAYLOAD" } });
+      await subscribe(owner);
+      await subscribe(member);
+      const received = vi.fn<(message: Message) => void>();
+      member.on("message:created", received);
+      const payload = input("realtime");
+      const ack = await send(owner, payload);
+      expect(ack).toMatchObject({ ok: true, data: { sequence: "1", author: { id: ownerId } } });
+      await vi.waitFor(() => expect(received).toHaveBeenCalledWith(ack.ok && ack.data));
+      expect(await send(owner, payload)).toEqual(ack);
+
+      member.disconnect();
+      expect(await send(owner, input("missed"))).toMatchObject({ ok: true, data: { sequence: "2" } });
+      await connect(member);
+      expect(await subscribe(member)).toEqual({ ok: true, data: { latestSequence: "2" } });
+      const catchup = await read(otherUserId).query({ after: "1", through: "2" }).expect(200);
+      expect(catchup.body.messages).toMatchObject([{ sequence: "2", body: "missed" }]);
+      expect(await send(owner, input("after reconnect"))).toMatchObject({ ok: true, data: { sequence: "3" } });
+      await vi.waitFor(() => expect(received.mock.calls.map(([message]) => message.sequence)).toEqual(["1", "3"]));
+      await member.timeout(2000).emitWithAck("channel:unsubscribe", channel);
+      await send(owner, input("Unsubscribed"));
+      expect(received).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the send ACK successful when recipient lookup fails and lets an online recipient recover over REST", async () => {
+      const url = await listen();
+      const owner = client(url, createAccessToken(ownerId));
+      const member = client(url, createAccessToken(otherUserId));
+      await Promise.all([connect(owner), connect(member)]);
+      expect(await subscribe(member)).toEqual({ ok: true, data: { latestSequence: "0" } });
+      const received = vi.fn();
+      member.on("message:created", received);
+      const failedFanout = vi.spyOn(messages, "recipients").mockRejectedValueOnce(new Error("recipient lookup failed"));
+      const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      try {
+        const payload = input("Committed without fan-out");
+        const ack = await send(owner, payload);
+        expect(ack).toMatchObject({ ok: true, data: { sequence: "1", body: payload.body } });
+        const recovered = await read(otherUserId).query({ after: "0" }).expect(200);
+        expect(recovered.body.messages).toEqual([ack.ok && ack.data]);
+        expect(await send(owner, payload)).toEqual(ack);
+        expect(await read(otherUserId).query({ after: "1" }).expect(200)).toMatchObject({ body: { messages: [] } });
+        expect(member.connected).toBe(true);
+        expect(failedFanout).toHaveBeenCalledTimes(1);
+        expect(received).not.toHaveBeenCalled();
+        expect(await prisma.message.count()).toBe(1);
+      } finally {
+        failedFanout.mockRestore();
+        log.mockRestore();
+      }
+    });
+
+    it.each(["leave", "kick", "ban"] as const)("limits queued chat and gives %s priority once the active fan-out finishes", async (action) => {
+      configureRealtime(2);
+      const url = await listen();
+      const owner = client(url, createAccessToken(ownerId));
+      const member = client(url, createAccessToken(otherUserId));
+      await Promise.all([connect(owner), connect(member)]);
+      expect((await subscribe(member)).ok).toBe(true);
+      const received = vi.fn();
+      member.on("message:created", received);
+      const revoked = new Promise((resolve) => member.once("channel:accessRevoked", resolve));
+
+      let signalFanout = () => {};
+      let releaseFanout = () => {};
+      const fanoutStarted = new Promise<void>((resolve) => { signalFanout = resolve; });
+      const fanoutGate = new Promise<void>((resolve) => { releaseFanout = resolve; });
+      const recipients = messages.recipients.bind(messages);
+      vi.spyOn(messages, "recipients").mockImplementationOnce(async (...args) => {
+        signalFanout();
+        await fanoutGate;
+        return recipients(...args);
+      });
+
+      let signalChat = () => {};
+      const chatQueued = new Promise<void>((resolve) => { signalChat = resolve; });
+      let signalMutation = () => {};
+      const mutationQueued = new Promise<void>((resolve) => { signalMutation = resolve; });
+      const runChat = access.runChat.bind(access);
+      const runMutation = access.runMutation.bind(access);
+      const original = input("Committed before revocation");
+      const deferred = input("Queued member message");
+      const retry = input("Busy owner message");
+
+      try {
+        const first = send(owner, original);
+        await fanoutStarted;
+        expect(await prisma.message.count()).toBe(1);
+
+        vi.spyOn(access, "runChat").mockImplementationOnce((id, work) => {
+          signalChat();
+          return runChat(id, work);
+        });
+        const waiting = send(member, deferred);
+        await chatQueued;
+        expect(await send(owner, retry)).toMatchObject({ ok: false, error: { code: "CHAT_BUSY" } });
+        expect(await subscribe(owner)).toMatchObject({ ok: false, error: { code: "CHAT_BUSY" } });
+        expect(await prisma.message.count()).toBe(1);
+
+        vi.spyOn(access, "runMutation").mockImplementationOnce((id, work) => {
+          signalMutation();
+          return runMutation(id, work);
+        });
+        const http = action === "ban" ? request(app).post(`${membersPath()}/${memberId}/ban`)
+          : request(app).delete(`${membersPath()}/${action === "leave" ? "me" : memberId}`);
+        const removal = http.set("Authorization", auth(action === "leave" ? otherUserId : ownerId))
+          .timeout(2000).expect(200).then((response) => response);
+        await mutationQueued;
+        releaseFanout();
+
+        const [ack, denied] = await Promise.all([first, waiting, removal]);
+        expect(ack).toMatchObject({ ok: true, data: { sequence: "1" } });
+        expect(denied).toMatchObject({ ok: false, error: { code: "CHANNEL_UNAVAILABLE" } });
+        expect(await revoked).toEqual(channel);
+        expect(received.mock.calls.map(([message]) => message.body)).toEqual([original.body]);
+        await read(otherUserId).expect(404);
+
+        const retried = await send(owner, retry);
+        expect(retried).toMatchObject({ ok: true, data: { sequence: "2", body: retry.body, clientMessageId: retry.clientMessageId } });
+        expect(await send(owner, retry)).toEqual(retried);
+        const stored = await prisma.message.findMany({ orderBy: { sequence: "asc" } });
+        expect(stored.map(({ sequence, clientMessageId }) => [sequence, clientMessageId]))
+          .toEqual([[1n, original.clientMessageId], [2n, retry.clientMessageId]]);
+      } finally {
+        releaseFanout();
+        vi.restoreAllMocks();
+      }
+    });
+
+    it.each(["leave", "kick", "ban"] as const)("revokes every tab on %s and serializes with sends", async (action) => {
+      const url = await listen();
+      const owner = client(url, createAccessToken(ownerId));
+      const token = createAccessToken(otherUserId);
+      const tabs = [client(url, token), client(url, token)];
+      await Promise.all([connect(owner), ...tabs.map(connect)]);
+      await Promise.all([subscribe(owner), ...tabs.map((tab) => subscribe(tab))]);
+      const revoked = tabs.map((tab) => new Promise((resolve) => tab.once("channel:accessRevoked", resolve)));
+      const observed = tabs.map((tab) => {
+        const listener = vi.fn();
+        tab.on("message:created", listener);
+        return listener;
+      });
+      const prior = input("Durable after removal");
+      expect(await send(tabs[0]!, prior)).toMatchObject({ ok: true });
+      const authUser = action === "leave" ? otherUserId : ownerId;
+      const removal = action === "ban" ? request(app).post(`${membersPath()}/${memberId}/ban`)
+        : request(app).delete(`${membersPath()}/${action === "leave" ? "me" : memberId}`);
+      const [removalResponse, raced] = await Promise.all([
+        removal.set("Authorization", auth(authUser)), send(tabs[0]!, input("Concurrent removal"))
+      ]);
+      expect(removalResponse.status).toBe(200);
+      expect(await Promise.all(revoked)).toEqual([channel, channel]);
+      if (!raced.ok) expect(raced.error.code).toBe("CHANNEL_UNAVAILABLE");
+      expect(await prisma.message.count()).toBe(raced.ok ? 2 : 1);
+      await read(otherUserId).expect(404);
+      for (const tab of tabs) {
+        expect(await subscribe(tab)).toMatchObject({ ok: false, error: { code: "CHANNEL_UNAVAILABLE" } });
+        expect(await send(tab)).toMatchObject({ ok: false, error: { code: "CHANNEL_UNAVAILABLE" } });
+      }
+      await send(owner, input("After revocation"));
+      for (const listener of observed) {
+        expect(listener.mock.calls.map(([message]) => message.body)).toEqual(raced.ok
+          ? ["Durable after removal", "Concurrent removal"] : ["Durable after removal"]);
+      }
+      const retained = await read().expect(200);
+      expect(retained.body.messages[0]).toMatchObject({ body: prior.body, author: { id: otherUserId } });
+      if (action === "ban") await expect(membership.join(otherUserId, "TextChat0001")).rejects.toMatchObject({ statusCode: 403 });
+      else {
+        await expect(membership.join(otherUserId, "TextChat0001")).resolves.toMatchObject({ status: "JOINED" });
+        await read(otherUserId).expect(200, retained.body);
+      }
+    });
+
+    it("rejects invalid JWTs and disconnects an already subscribed socket at token expiry", async () => {
+      const url = await listen();
+      const invalid = client(url, "invalid");
+      await expect(connect(invalid)).rejects.toMatchObject({ data: { code: "AUTH_REQUIRED" } });
+      const token = jwt.sign({}, getJwtSecret(), { algorithm: "HS256", subject: ownerId, expiresIn: 2 });
+      const expiring = client(url, token);
+      await connect(expiring);
+      expect(await subscribe(expiring)).toMatchObject({ ok: true });
+      await new Promise((resolve) => expiring.once("disconnect", resolve));
+      await expect(connect(expiring)).rejects.toMatchObject({ data: { code: "AUTH_REQUIRED" } });
+      await request(app).get(historyPath()).set("Authorization", `Bearer ${token}`).expect(401);
     });
   });
 });

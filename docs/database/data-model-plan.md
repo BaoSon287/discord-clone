@@ -2,13 +2,15 @@
 
 **Nguồn thiết kế database chính:** file này là nguồn duy nhất cho schema hiện tại và thay đổi đã duyệt.
 
-**Đối chiếu source:** `server/prisma/schema.prisma`, migration init, `20261124090000_add_server_management` và `20261127150000_add_invitation_membership`.
+**Đối chiếu source:** `server/prisma/schema.prisma`, migration init, `20261124090000_add_server_management`, `20261127150000_add_invitation_membership` và `20261128140000_add_text_messages`.
 
-**Trạng thái:** SRV-1 và MEM-2 đã merge vào `main` qua PR #65 và #66. CHAN-3 đã triển khai trên nhánh feature với schema hiện có, đang chờ commit và PR. Thay đổi CHAN-3 chưa deploy production hay chạy migration trên production.
+**Trạng thái:** SRV-1, MEM-2 và CHAN-3 đã merge vào `main` qua PR #65–#67. CHAT-4 đã triển khai trên nhánh feature, đang chờ review, commit và PR. Migration CHAT-4 đã áp dụng trên PostgreSQL test riêng. Development và production chưa chạy migration này.
 
 **Xác minh:** Ngày 24/11/2026, SRV-1 đã xác minh migration trên test riêng và development local, integration PASS 7/7, SKIP 0 và browser walkthrough PASS với cả sáu template. Ngày 28/11/2026, MEM-2 đã xác minh migration trên `discord_clone_test`, integration PASS 15/15, SKIP 0.
 
 **Mốc CHAN-3:** PostgreSQL integration trên `discord_clone_test` PASS 21/21 trước khi bổ sung test regression cho lock timeout và PASS 22/22 sau khi bổ sung, SKIP 0 ở cả hai lượt.
+
+**Xác minh CHAT-4:** Prisma validate, migrate deploy/status và schema diff đã chạy trên `127.0.0.1:5433/discord_clone_test`. PostgreSQL integration gồm Socket.IO, regression Slice 1–3, mất fan-out và ưu tiên thu hồi khi backlog đầy PASS 36/36, SKIP 0.
 
 ## 1. Mô hình đã triển khai — SOURCE-VERIFIED
 
@@ -72,7 +74,8 @@ Ngoài Slice 1: join/approval/kick/ban, upload ảnh, edit/delete/soft-delete Se
 | `ServerInvite`, `Role`, `MemberRole`, `PermissionOverwrite` | KHÔNG THUỘC MVP | không tạo | Long-term behavior được giữ ở requirements/Phase 2, không scaffold sớm |
 | `ServerJoinRequest` | IMPLEMENTED; TEST DB VERIFIED | UUID id, serverId, userId, status, createdAt, decidedAt | Một đơn `PENDING` trên mỗi cặp server/user |
 | `ServerBan` | IMPLEMENTED; TEST DB VERIFIED | serverId, userId, createdAt | Khóa chính theo cặp server/user |
-| Message, watch-party models | LATER SLICE | thiết kế trong slice tương ứng | Chưa triển khai |
+| `Message` | IMPLEMENTED CHAT-4 | UUID id, channelId, authorId, clientMessageId, body, BigInt sequence, createdAt | Unique sequence theo kênh, unique nonce theo kênh và tác giả |
+| Watch-party models | LATER SLICE | thiết kế trong slice tương ứng | Chưa triển khai |
 
 ### 4.1 Enum đã duyệt
 
@@ -145,7 +148,7 @@ Trong Prisma, relation dự kiến dùng `fields: [serverId, categoryId]` và `r
 
 Validation/service vẫn kiểm tra type/name/template, nhưng không thay thế database constraint. Source/migration dùng RESTRICT cho FK tới User và CASCADE cho Server-owned Membership/Category/Channel; hành vi runtime đã được xác minh trên test/development, còn tác động tới soft-delete và production vẫn thuộc review của slice sở hữu.
 
-CHAN-3 giữ schema và FK hiện có. Detail đọc theo `position ASC, id ASC`. Các thao tác ghi lấy cùng khóa hàng Server như MEM-2, kiểm tra lại quyền Owner/ADMIN và phạm vi dữ liệu, rồi ghi vị trí liên tục từ 0 trong từng danh sách. API chỉ xóa Category rỗng và trả `409` nếu còn Channel. FK cascade vẫn áp dụng khi xóa toàn bộ Server.
+CHAN-3 giữ schema và FK hiện có. Detail đọc theo `position ASC, id ASC`. Các thao tác ghi lấy cùng khóa hàng Server như MEM-2, kiểm tra lại quyền Owner/ADMIN và phạm vi dữ liệu, rồi ghi vị trí liên tục từ 0 trong từng danh sách. API chỉ xóa Category rỗng và trả `409` nếu còn Channel. Quan hệ Server → Channel vẫn khai báo CASCADE. Từ CHAT-4, FK Message → Channel chặn đường xóa này nếu còn tin nhắn.
 
 CHAN-3 đặt `lock_timeout` cục bộ trong transaction ở mức 1,5 giây. PostgreSQL `55P03` từ truy vấn lấy khóa qua Prisma `P2010` trả HTTP `503` với mã `CHANNEL_LAYOUT_BUSY` sau rollback. API không tự gửi lại mutation.
 
@@ -251,3 +254,12 @@ In-memory repository tests không chứng minh PostgreSQL transaction, FK hoặc
 | RESOLVED-16 | Tối đa 5 attempts; chỉ retry P2002 đúng inviteCode | service/test contract |
 
 Các quyết định Community nâng cao, channel move/sync, soft-delete retention, attachment storage, Watch Party và research metrics vẫn OPEN ở slice sở hữu nhưng không chặn Slice 1.
+
+
+## CHAT-4 — Lịch sử tin nhắn văn bản
+
+- Migration additive tạo `Message` và thêm `Channel.nextMessageSequence BIGINT NOT NULL DEFAULT 1`. Hai unique index bảo vệ `(channelId, sequence)` và `(channelId, authorId, clientMessageId)`. FK đến Channel và User dùng `ON DELETE RESTRICT`. Rời, kick và ban chỉ xóa membership, nên giữ tác giả và lịch sử.
+- Transaction gửi kiểm tra membership, ban và loại Channel, lấy cùng khóa hàng Server với ghi membership và xóa Channel, rồi xác minh lại quyền. Cấp sequence bằng cập nhật hàng Channel và chèn Message trong cùng transaction. Retry trùng nonce kiểm tra trước khi cấp sequence. Rollback cả bộ đếm và tin nhắn nếu ghi lỗi.
+- Khóa Server giữ thứ tự **Server → Channel** đã dùng cho các thao tác cạnh tranh. Ghi ở các Channel cùng Server phải tuần tự. Server khác có thể xử lý song song. Lịch sử và subscribe dùng snapshot đọc. Kiểm tra người nhận và phát Socket.IO diễn ra sau commit.
+- Hard delete Channel có tin nhắn trả `409 CHANNEL_HAS_MESSAGES`. Xóa Channel rỗng giữ hành vi CHAN-3. Client nhận sequence dưới dạng chuỗi thập phân và phân trang bằng cursor loại trừ chính nó.
+- Socket.IO dùng một instance với bộ điều phối theo Server để sắp thứ tự publish và revoke đối với leave, kick và ban. Giới hạn 16 tác vụ chat đang chạy hoặc chờ theo Server. Mutation thu hồi quyền chạy trước chat đang chờ sau khi tác vụ hiện tại hoàn thành. Client dùng lịch sử REST để kiểm tra tin thiếu mỗi 10 giây khi đang xem TEXT Channel và còn kết nối. Triển khai nhiều instance cần thiết kế lại cơ chế phối hợp này.

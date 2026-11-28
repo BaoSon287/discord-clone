@@ -70,6 +70,10 @@ export class ChannelTransaction {
     return this.db.channel.update({ where: { id, serverId, categoryId }, data, select: channelFields });
   }
 
+  findAnyMessage(channelId: string) {
+    return this.db.message.findFirst({ where: { channelId }, select: { id: true } });
+  }
+
   deleteChannel(serverId: string, categoryId: string, id: string) {
     return this.db.channel.delete({ where: { id, serverId, categoryId }, select: { id: true } });
   }

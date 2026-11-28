@@ -1,6 +1,7 @@
 import type {
   InvitePreview, JoinRequestResponse, JoinServerResponse, MembersResponse, MembershipRole, PendingRequestsResponse
 } from "@discord-clone/shared";
+import type { RealtimeAccess } from "../messages/realtime-access.js";
 import { AppError } from "../../core/errors/app-error.js";
 import { generateInviteCode, isInviteCodeUniqueConstraintError, MAX_INVITE_CODE_ATTEMPTS } from "./invite-code.js";
 import type { MembershipRepository, MembershipTransaction } from "./membership.repository.js";
@@ -43,7 +44,8 @@ export class MembershipService {
   constructor(
     private readonly repository: MembershipRepository,
     private readonly inviteCodeFactory: () => string = generateInviteCode,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
+    private readonly realtime?: RealtimeAccess
   ) {}
 
   private readAsMember<T>(serverId: string, actorId: string, read: (
@@ -168,20 +170,29 @@ export class MembershipService {
     });
   }
 
+  private revokeAfterCommit(serverId: string, remove: () => Promise<string>) {
+    const operation = async () => {
+      const userId = await remove();
+      this.realtime?.onRevoked?.(serverId.toLowerCase(), userId);
+      return { ok: true };
+    };
+    return this.realtime ? this.realtime.runMutation(serverId, operation) : operation();
+  }
+
   leave(serverId: string, actorId: string) {
-    return this.writeAsMember(serverId, actorId,
+    return this.revokeAfterCommit(serverId, () => this.writeAsMember(serverId, actorId,
       (actor) => {
         if (actor.userId === actor.server.ownerId) throw new AppError(403, "Chủ server không thể rời server");
         return actor.id;
       },
       async (tx, _server, memberId) => {
         await tx.removeMember(memberId);
-        return { ok: true };
-      });
+        return actorId;
+      }));
   }
 
   remove(serverId: string, actorId: string, memberId: string, ban: boolean) {
-    return this.writeAsMember(serverId, actorId,
+    return this.revokeAfterCommit(serverId, () => this.writeAsMember(serverId, actorId,
       async (actor, tx) => {
         const target = await tx.findTarget(actor.server.id, memberId);
         if (!target) throw new AppError(404, "Không tìm thấy thành viên");
@@ -191,7 +202,7 @@ export class MembershipService {
       async (tx, server, target) => {
         if (ban) await tx.createBan(server.id, target.userId);
         await tx.removeMember(target.id);
-        return { ok: true };
-      });
+        return target.userId;
+      }));
   }
 }
