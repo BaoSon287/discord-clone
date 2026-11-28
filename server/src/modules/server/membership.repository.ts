@@ -1,13 +1,6 @@
 import { getPrismaClient } from "../../db/prisma.js";
 import type { Prisma, PrismaClient } from "../../generated/prisma/client.js";
-
-export interface LockedServer {
-  id: string;
-  name: string;
-  imageUrl: string | null;
-  inviteCode: string;
-  requiresApproval: boolean;
-}
+import { findServerActor, lockServer } from "./server-access.repository.js";
 
 const profile = { select: { username: true, avatarUrl: true } } as const;
 
@@ -18,12 +11,8 @@ export class MembershipTransaction {
     return this.db.server.findUnique({ where: { inviteCode }, select: { id: true } });
   }
 
-  async lockServer(id: string): Promise<LockedServer | undefined> {
-    const [server] = await this.db.$queryRaw<LockedServer[]>`
-      SELECT id, name, "imageUrl", "inviteCode", "requiresApproval"
-      FROM "Server" WHERE id = ${id}::uuid FOR UPDATE
-    `;
-    return server;
+  lockServer(id: string) {
+    return lockServer(this.db, id);
   }
 
   findUser(id: string) {
@@ -35,10 +24,7 @@ export class MembershipTransaction {
   }
 
   findActor(serverId: string, userId: string) {
-    return this.db.serverMembership.findUnique({
-      where: { serverId_userId: { serverId, userId }, server: { bans: { none: { userId } } } },
-      select: { id: true, userId: true, role: true, server: { select: { id: true, ownerId: true } } }
-    });
+    return findServerActor(this.db, serverId, userId);
   }
 
   findInvite(serverId: string) {

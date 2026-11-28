@@ -2,7 +2,7 @@
 
 **Version:** 1.1 — Slice 1 plan finalized
 
-**Status:** SRV-1 merged into `main` in PR #65. MEM-2 is implemented on its feature branch and awaiting its commit and PR.
+**Status:** SRV-1 and MEM-2 are merged into `main` in PRs #65 and #66. CHAN-3 is implemented on its feature branch and awaits its commit and PR. CHAN-3 has not been deployed to production.
 
 **Requirements baseline:** `docs/requirements.md` (SRS v2.1)
 
@@ -30,7 +30,7 @@
 | Database | PostgreSQL + Prisma | Keep provider and existing migrations |
 | CI | Backend, frontend and security checks reported SUCCESS after PR #64 | Verify on current `main` |
 | Agent guidance | Root `AGENTS.md`, architecture documentation | Link approved SRS/roadmap when docs are committed |
-| Core Discord features | SRV-1 Server creation and channel seeds implemented. Channel management, messages, Socket.IO, LiveKit and Watch Party are planned. | Continue through the later slices after SRV-1 review |
+| Core Discord features | SRV-1 and MEM-2 are merged. CHAN-3 Channel management is implemented on its feature branch. Messaging, Socket.IO, LiveKit and Watch Party are planned. | Review CHAN-3 before continuing to CHAT-4 |
 
 ### Preparation gate — DOC-0: Review persistence safety
 
@@ -78,7 +78,7 @@
 
 ### Slice 2 — MEM-2: Invite, join, leave, minimum access control
 
-**Status:** IMPLEMENTED on the feature branch. Owner manages the current invite and approval setting. Signed-in users join from `/invite#<code>`, list members and can leave unless they are the Owner. Moderation and approval follow fixed roles.
+**Status:** IMPLEMENTED and merged into `main` in PR #66. Owner manages the current invite and approval setting. Signed-in users join from `/invite#<code>`, list members and can leave unless they are the Owner. Moderation and approval follow fixed roles.
 
 **Verification (28/11/2026):** PostgreSQL integration PASS 15/15, SKIP 0 on isolated `discord_clone_test`. The MEM-2 migration has been verified on that database. Production migration is pending.
 
@@ -102,26 +102,25 @@
 
 **Do not build now:** manual code entry, direct join by server ID, public discovery, role assignment, dynamic/custom roles, permission bitfields, unban, ownership transfer, invite expiration/history/multiple active codes or realtime membership events.
 
-### Slice 3 — CHAN-3: TEXT/VOICE channels and basic private access
+### Slice 3 — CHAN-3: Category and TEXT/VOICE Channel management
 
-**User outcome:** authorized members can browse text and voice channels; private channels remain invisible/inaccessible.
+**Verification:** PostgreSQL integration on isolated `discord_clone_test` passed 21/21 before the lock-timeout regression test and 22/22 after, with SKIP 0 in both runs.
+
+**User outcome:** current members can browse and select server channels. Owner and Admin can maintain the sidebar layout.
 
 **In scope**
-- Reuse the Category/Channel records seeded in Slice 1; add authorized create/rename/delete/reorder management for `TEXT` and `VOICE` only.
-- Essential permission checks: `VIEW_CHANNEL`, `SEND_MESSAGES`, `CONNECT`, and channel management.
-- Private channel hidden from sidebar and rejected by direct API route for unauthorized members.
-- Use fixed membership roles for MVP checks; do not introduce dynamic Role/MemberRole persistence in this slice.
+- Owner and ADMIN create, rename, delete and reorder Categories and TEXT/VOICE Channels using the existing schema. Channel type stays fixed after creation. Category deletion requires an empty Category.
+- Current membership gates reads. MODERATOR and MEMBER can view and select Channels. The sidebar reloads after successful mutations and preserves selection when possible.
+- Up/Down controls reorder Categories within a Server and Channels within their current Category.
 
 **Acceptance**
-- Unauthorized user cannot list private channel, read history or join its voice room by guessing IDs.
-- Owner/authorized manager can change permitted channel settings.
-- PostgreSQL constraints confirm channels belong to the correct server and valid Category.
+- Requests without current membership return `404`. Read-only members receive `403` on writes. Wrong Server/Category/Channel relationships return `404`.
+- Positions remain contiguous and ordered per sibling list after mutations. A nonempty Category returns `409`. Concurrent writes preserve the Channel-to-Category relationship.
+- Owner/Admin controls update the sidebar; an existing selected Channel remains selected after reload.
 
 **Dependencies:** MEM-2.
 
-**Decision gate:** exact move-to-Category sync behavior **OPEN-02 / Q77** is deferred if drag-and-drop/sync is not in MVP; otherwise settle before coding.
-
-**Do not build now:** Forum, Stage, Media, Announcement, complete overwrite editor, drag/drop sync UX.
+**Deferred:** private Channels, dynamic roles/permissions, moving Channels between Categories, drag and drop, and permission sync (**OPEN-02 / Q77**). `SEND_MESSAGES` and `CONNECT` enforcement belongs to chat and voice respectively. Messaging, Socket.IO, LiveKit, Watch Party and advanced Channel types remain outside CHAN-3.
 
 ### Slice 4 — CHAT-4: Persistent real-time text messaging
 
@@ -227,7 +226,7 @@
 | ID | Decision / reference | Earliest blocking slice | Handling |
 |---|---|---|---|
 | OPEN-01 | Community mode switch and onboarding (Q66) | Phase 2 | Do not implement unsupported details |
-| OPEN-02 | Moving channels between categories: always sync vs prompt (Q77) | CHAN-3 *if implementing move/sync UI* | Ask owner before implementation |
+| OPEN-02 | Moving channels between categories: always sync vs prompt (Q77) | Channel permission editing | Deferred in CHAN-3; ask owner before implementation |
 | OPEN-04 | 30-day server soft-delete purge/restoration edge cases | Later server lifecycle slice | Define retention and recovery behavior before coding |
 | OPEN-05 | Thread auto-archive defaults | Phase 2 | Defer |
 | OPEN-06 | Upload scanning/object-storage/signed URLs/cleanup grace | Phase 2 | Defer; enforce security before any upload ships |
@@ -268,4 +267,4 @@ The implementation followed this order: contract → persistence → template/do
 
 **Definition of research done:** the synchronization mechanism has reproducible tests under selected network disturbances; telemetry and analysis are documented and provide measured evidence, including API limitations.
 
-**Next actionable work:** review MEM-2 diffs, tests and migration. Run the PostgreSQL integration suite only on verified `discord_clone_test`. Production migration requires separate approval.
+**Next actionable work:** review CHAN-3 diffs and tests. Run the PostgreSQL integration suite only on verified `discord_clone_test`. Production migration requires separate approval.

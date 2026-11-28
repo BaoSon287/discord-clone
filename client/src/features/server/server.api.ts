@@ -1,7 +1,11 @@
 import type {
   CreateServerRequest,
+  CreateCategoryRequest,
+  CreateChannelRequest,
   ServerDetail,
-  ServerSummary
+  ServerDetailResponse,
+  ServerSummary,
+  UpdateChannelLayoutRequest
 } from "@discord-clone/shared";
 import { apiRequest } from "../../services/apiClient";
 
@@ -24,7 +28,21 @@ export function listServers(token: string) {
 }
 
 export function getServerDetail(token: string, serverId: string) {
-  return apiRequest<{ server: ServerDetail }>(`/api/servers/${serverId}`, {
+  return apiRequest<ServerDetailResponse>(`/api/servers/${serverId}`, {
     headers: authorization(token)
+  });
+}
+
+export function writeChannelLayout(
+  token: string,
+  serverId: string,
+  path: string,
+  method: "POST" | "PATCH" | "DELETE",
+  body?: CreateCategoryRequest | CreateChannelRequest | UpdateChannelLayoutRequest
+) {
+  return apiRequest<unknown>(`/api/servers/${serverId}/categories${path}`, {
+    method,
+    headers: authorization(token),
+    ...(body ? { body: JSON.stringify(body) } : {})
   });
 }

@@ -1,11 +1,13 @@
 import type {
   ChannelType,
+  MembershipRole,
   ServerDetail,
   ServerSummary,
   ServerTemplate
 } from "@discord-clone/shared";
 import { getPrismaClient } from "../../db/prisma.js";
 import type { Prisma, PrismaClient } from "../../generated/prisma/client.js";
+import { byPosition } from "./channel.repository.js";
 
 export interface CreateServerRecordInput {
   name: string;
@@ -33,8 +35,10 @@ export interface ServerTransactionRepository {
 export interface ServerRepository {
   withTransaction<T>(operation: (transaction: ServerTransactionRepository) => Promise<T>): Promise<T>;
   listForUser(userId: string): Promise<ServerSummary[]>;
-  findDetailForMember(serverId: string, userId: string): Promise<ServerDetail | null>;
+  findDetailForMember(serverId: string, userId: string): Promise<MemberServerDetail | null>;
 }
+
+export type MemberServerDetail = { server: ServerDetail; ownerId: string; role: MembershipRole };
 
 const summarySelect = {
   id: true,
@@ -47,13 +51,13 @@ const summarySelect = {
 const detailSelect = {
   ...summarySelect,
   categories: {
-    orderBy: { position: "asc" },
+    orderBy: [...byPosition],
     select: {
       id: true,
       name: true,
       position: true,
       channels: {
-        orderBy: { position: "asc" },
+        orderBy: [...byPosition],
         select: {
           id: true,
           name: true,
@@ -128,11 +132,16 @@ export class PrismaServerRepository implements ServerRepository {
     return servers.map(toServerSummary);
   }
 
-  async findDetailForMember(serverId: string, userId: string): Promise<ServerDetail | null> {
-    const server = await this.prisma.server.findFirst({
-      where: { id: serverId, memberships: { some: { userId } } },
-      select: detailSelect
-    });
-    return server ? toServerDetail(server) : null;
+  findDetailForMember(serverId: string, userId: string): Promise<MemberServerDetail | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const detail = await tx.server.findFirst({
+        where: { id: serverId, memberships: { some: { userId } }, bans: { none: { userId } } },
+        select: { ...detailSelect, ownerId: true, memberships: { where: { userId }, select: { role: true } } }
+      });
+      if (!detail) return null;
+      const { ownerId, memberships, ...server } = detail;
+      const [membership] = memberships;
+      return membership ? { server, ownerId, role: membership.role } : null;
+    }, { isolationLevel: "RepeatableRead" });
   }
 }

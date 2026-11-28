@@ -7,6 +7,7 @@ import type { AuthRepository } from "../auth/auth.repository.js";
 import type {
   CreateChannelRecordInput,
   CreateServerRecordInput,
+  MemberServerDetail,
   ServerRepository,
   ServerTransactionRepository
 } from "./server.repository.js";
@@ -108,11 +109,12 @@ class InMemoryServerRepository implements ServerRepository {
     }));
   }
 
-  async findDetailForMember(serverId: string, userId: string): Promise<ServerDetail | null> {
-    const isMember = this.state.memberships.some(
+  async findDetailForMember(serverId: string, userId: string): Promise<MemberServerDetail | null> {
+    const membership = this.state.memberships.find(
       (membership) => membership.serverId === serverId && membership.userId === userId
     );
-    return isMember ? this.toDetail(this.state, serverId) : null;
+    const server = this.state.servers.find((item) => item.id === serverId);
+    return membership && server ? { server: this.toDetail(this.state, serverId), ownerId: server.ownerId, role: membership.role } : null;
   }
 
   get memberships(): StoredMembership[] {
@@ -254,6 +256,7 @@ describe("server HTTP contract", () => {
     expect(ownerList.body.servers[0]).not.toHaveProperty("inviteCode");
     expect(otherList.body.servers).toEqual([]);
     expect(ownerDetail.status).toBe(200);
+    expect(ownerDetail.body.viewer).toEqual({ canManageChannels: true });
     expect(ownerDetail.body.server.categories.map((category: { position: number }) => category.position))
       .toEqual([0, 1]);
     expect(otherDetail.status).toBe(404);

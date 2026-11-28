@@ -4,9 +4,11 @@
 
 **Đối chiếu source:** `server/prisma/schema.prisma`, migration init, `20261124090000_add_server_management` và `20261127150000_add_invitation_membership`.
 
-**Trạng thái:** SRV-1 đã merge vào `main` qua PR #65. MEM-2 đã triển khai trên nhánh feature, đang chờ commit và PR. Production migration chưa deploy.
+**Trạng thái:** SRV-1 và MEM-2 đã merge vào `main` qua PR #65 và #66. CHAN-3 đã triển khai trên nhánh feature với schema hiện có, đang chờ commit và PR. Thay đổi CHAN-3 chưa deploy production hay chạy migration trên production.
 
 **Xác minh:** Ngày 24/11/2026, SRV-1 đã xác minh migration trên test riêng và development local, integration PASS 7/7, SKIP 0 và browser walkthrough PASS với cả sáu template. Ngày 28/11/2026, MEM-2 đã xác minh migration trên `discord_clone_test`, integration PASS 15/15, SKIP 0.
+
+**Mốc CHAN-3:** PostgreSQL integration trên `discord_clone_test` PASS 21/21 trước khi bổ sung test regression cho lock timeout và PASS 22/22 sau khi bổ sung, SKIP 0 ở cả hai lượt.
 
 ## 1. Mô hình đã triển khai — SOURCE-VERIFIED
 
@@ -142,6 +144,10 @@ Channel(serverId, categoryId)
 Trong Prisma, relation dự kiến dùng `fields: [serverId, categoryId]` và `references: [serverId, id]`. Cách này khiến PostgreSQL từ chối một Channel của Server A trỏ tới Category của Server B, không phụ thuộc frontend hoặc service validation. Compound unique trên Category có vẻ dư so với UUID `id`, nhưng cần làm target cho composite FK và biểu diễn invariant cùng-server rõ ràng.
 
 Validation/service vẫn kiểm tra type/name/template, nhưng không thay thế database constraint. Source/migration dùng RESTRICT cho FK tới User và CASCADE cho Server-owned Membership/Category/Channel; hành vi runtime đã được xác minh trên test/development, còn tác động tới soft-delete và production vẫn thuộc review của slice sở hữu.
+
+CHAN-3 giữ schema và FK hiện có. Detail đọc theo `position ASC, id ASC`. Các thao tác ghi lấy cùng khóa hàng Server như MEM-2, kiểm tra lại quyền Owner/ADMIN và phạm vi dữ liệu, rồi ghi vị trí liên tục từ 0 trong từng danh sách. API chỉ xóa Category rỗng và trả `409` nếu còn Channel. FK cascade vẫn áp dụng khi xóa toàn bộ Server.
+
+CHAN-3 đặt `lock_timeout` cục bộ trong transaction ở mức 1,5 giây. PostgreSQL `55P03` từ truy vấn lấy khóa qua Prisma `P2010` trả HTTP `503` với mã `CHANNEL_LAYOUT_BUSY` sau rollback. API không tự gửi lại mutation.
 
 ## 5. Relationship, unique constraint và index
 

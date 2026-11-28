@@ -1,5 +1,6 @@
-import type { CreateServerRequest, ServerDetail, ServerSummary } from "@discord-clone/shared";
+import type { CreateServerRequest, ServerDetail, ServerDetailResponse, ServerSummary } from "@discord-clone/shared";
 import { AppError } from "../../core/errors/app-error.js";
+import { canManageChannels } from "./channel.service.js";
 import { generateInviteCode, isInviteCodeUniqueConstraintError, MAX_INVITE_CODE_ATTEMPTS } from "./invite-code.js";
 import type { ServerRepository } from "./server.repository.js";
 import { serverTemplates } from "./server.templates.js";
@@ -56,9 +57,9 @@ export class ServerService {
     return this.repository.listForUser(userId);
   }
 
-  async getDetail(serverId: string, userId: string): Promise<ServerDetail> {
-    const server = await this.repository.findDetailForMember(serverId, userId);
-    if (!server) throw new AppError(404, "Không tìm thấy server");
-    return server;
+  async getDetail(serverId: string, userId: string): Promise<ServerDetailResponse> {
+    const detail = await this.repository.findDetailForMember(serverId, userId);
+    if (!detail) throw new AppError(404, "Không tìm thấy server");
+    return { server: detail.server, viewer: { canManageChannels: canManageChannels(detail.ownerId, userId, detail.role) } };
   }
 }
