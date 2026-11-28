@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
+import { inviteReturnState } from "../server/invite-session";
 import { register } from "./auth.api";
 
 export default function RegisterPage() {
   const navigate = useNavigate();
+  const returnState = inviteReturnState(useLocation().state);
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -16,7 +18,7 @@ export default function RegisterPage() {
     setLoading(true);
     try {
       await register(username, email, password);
-      navigate("/login", { replace: true });
+      navigate("/login", { replace: true, state: returnState });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Đăng ký thất bại");
     } finally {
@@ -38,7 +40,7 @@ export default function RegisterPage() {
         <button type="submit" disabled={loading} className="w-full rounded bg-[#5865f2] p-3 font-semibold text-white hover:bg-[#4752c4] disabled:opacity-50">
           {loading ? "Đang đăng ký..." : "Đăng ký"}
         </button>
-        <p className="mt-5 text-sm text-[#b5bac1]">Đã có tài khoản? <Link to="/login" className="text-[#00a8fc] hover:underline">Đăng nhập</Link></p>
+        <p className="mt-5 text-sm text-[#b5bac1]">Đã có tài khoản? <Link to="/login" state={returnState} className="text-[#00a8fc] hover:underline">Đăng nhập</Link></p>
       </form>
     </div>
   );

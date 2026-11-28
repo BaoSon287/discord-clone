@@ -163,6 +163,7 @@ describe("Server list", () => {
     expect(screen.queryByText(emptyMessage)).toBeNull();
 
     await screen.findByText(emptyMessage);
+    expect(screen.queryByRole("link", { name: "Tham gia server" })).toBeNull();
     expect(screen.queryByText("Đang tải...")).toBeNull();
   });
 
@@ -174,6 +175,18 @@ describe("Server list", () => {
     expect(screen.queryByText("Đang tải...")).toBeNull();
     expect(screen.queryByText(emptyMessage)).toBeNull();
   });
+});
+
+it("renders server details for an uppercase UUID route and a lowercase API response", async () => {
+  const id = "a4692119-54b3-4a47-8ffd-e973e7bf1af1";
+  const uppercase = id.toUpperCase();
+  vi.mocked(getServerDetail).mockResolvedValue({ server: { ...server, id } });
+  renderServerPages(`/servers/${uppercase}`);
+
+  expect(screen.getByText("Đang tải server...")).toBeTruthy();
+  await screen.findByRole("heading", { name: "general", level: 1 });
+  expect(screen.queryByText("Đang tải server...")).toBeNull();
+  expect(getServerDetail).toHaveBeenCalledExactlyOnceWith("test-token", uppercase);
 });
 
 it("renders the server detail categories and their channels in API order", async () => {

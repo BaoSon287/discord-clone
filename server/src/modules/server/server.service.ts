@@ -1,28 +1,8 @@
 import type { CreateServerRequest, ServerDetail, ServerSummary } from "@discord-clone/shared";
-import { randomBytes } from "node:crypto";
 import { AppError } from "../../core/errors/app-error.js";
+import { generateInviteCode, isInviteCodeUniqueConstraintError, MAX_INVITE_CODE_ATTEMPTS } from "./invite-code.js";
 import type { ServerRepository } from "./server.repository.js";
 import { serverTemplates } from "./server.templates.js";
-
-const MAX_INVITE_CODE_ATTEMPTS = 5;
-
-export function generateInviteCode(): string {
-  return randomBytes(9).toString("base64url");
-}
-
-function isInviteCodeUniqueConstraintError(error: unknown): boolean {
-  if (typeof error !== "object" || error === null || !("code" in error) || error.code !== "P2002") {
-    return false;
-  }
-
-  const meta = "meta" in error && typeof error.meta === "object" && error.meta !== null
-    ? error.meta as Record<string, unknown>
-    : undefined;
-  const target = meta?.target;
-  if (Array.isArray(target)) return target.includes("inviteCode");
-  if (typeof target === "string") return target.includes("inviteCode");
-  return meta ? JSON.stringify(meta).includes("inviteCode") : false;
-}
 
 export class ServerService {
   constructor(

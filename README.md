@@ -9,7 +9,8 @@
 - Prisma schema và additive migration có `Server`, owner `ServerMembership`, `Category`, `Channel` cùng fixed enums; migration Slice 1 đã được xác minh trên PostgreSQL test riêng và database development local ngày 24/11/2026.
 - Backend Auth/Server được tổ chức theo modular monolith: route → controller → schema/service → repository → Prisma.
 - Shared workspace chứa DTO/Zod Auth và Server; HTTP/unit/API-client tests bảo vệ contract hiện tại.
-- Join bằng invite, member moderation, dynamic permission, realtime messaging, voice/video và đồng bộ YouTube **chưa được triển khai**.
+- Slice 2 thêm link mời cho Owner, join và duyệt đơn, danh sách thành viên, leave, kick và ban. Xem quy tắc quyền và migration additive trong tài liệu database và roadmap.
+- Role assignment, unban, transfer ownership, dynamic permission, realtime messaging, voice/video và đồng bộ YouTube **chưa được triển khai**.
 - Các chức năng realtime vẫn chưa có E2E test; kết quả kiểm kê cũ nằm tại [biên bản 13/11/2026](docs/testing/verification-2026-11-13.md).
 
 ## Công nghệ
@@ -97,7 +98,7 @@ npm --prefix client run build
 npm run generate
 npm test
 npm run check
-npm run test:integration --workspace server # cần TEST_DATABASE_URL test riêng
+npm run test:integration --workspace server # cần TEST_DATABASE_URL trỏ đến discord_clone_test đã xác minh
 ```
 
 Test mặc định dùng repository in-memory và skip PostgreSQL suite khi thiếu `TEST_DATABASE_URL`; chúng không đọc, ghi hoặc reset database development. Chỉ chạy integration test khi target đã được xác minh là database test riêng và migration đã được deploy vào target đó.

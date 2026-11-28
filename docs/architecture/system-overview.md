@@ -1,6 +1,6 @@
 # Kiến trúc hệ thống: hiện tại và dự kiến
 
-**Trạng thái SRV-1:** đã triển khai trên nhánh `feature/server-management-slice-1`, đang chờ review/commit. Migration PostgreSQL đã VERIFIED trên database test riêng và development local ngày 24/11/2026. Production migration chưa thực hiện.
+**Trạng thái:** SRV-1 đã merge vào `main` qua PR #65. MEM-2 có trong nhánh `feature/invitation-membership-slice-2`. Migration MEM-2 được áp dụng trên PostgreSQL test riêng. Production migration chưa thực hiện.
 
 ## 1. Phần đã có trong mã nguồn
 
@@ -24,9 +24,11 @@ flowchart LR
 | điều hướng | `/register` | `Register` | SOURCE-VERIFIED |
 | điều hướng | `/app` | `ProtectedRoute` → `Dashboard` | SOURCE-VERIFIED |
 | điều hướng | `/servers/:serverId` | `ProtectedRoute` → `ServerDetailPage` | SOURCE-VERIFIED |
+| điều hướng | `/invite#<code>` | `JoinServerPage` tách fragment trước login/join | SOURCE-VERIFIED |
+| điều hướng | `/invite/requests/:requestId` | `ProtectedRoute` → trạng thái đơn của người gửi | SOURCE-VERIFIED |
 | điều hướng | path khác | chuyển về `/` | SOURCE-VERIFIED |
 
-- Đăng nhập lưu `accessToken` trong `sessionStorage`. `ProtectedRoute` gọi `/api/auth/me` trước khi render `/app`; logout xoá token. Token lỗi trong `ProtectedRoute` chỉ đổi trạng thái và chuyển trang, còn `Dashboard` xoá token khi lời gọi `getMe` thất bại.
+- Đăng nhập lưu `accessToken` trong `sessionStorage`. `ProtectedRoute` gọi `/api/auth/me` trước khi render route bảo vệ. Logout xoá token và mã mời tạm của tab. Luồng login từ invite chỉ quay lại route nội bộ `/invite`.
 - UI có server list, wizard tạo Server ba bước, server bar, Channel sidebar và trang detail placeholder. Messaging, realtime voice/video và YouTube vẫn chưa triển khai.
 - Component test dùng Vitest và React Testing Library cho wizard, chuyển trang sau khi tạo, trạng thái danh sách và thứ tự Category/Channel.
 
@@ -60,7 +62,7 @@ server.routes → server.controller → server.schema → server.service → ser
 - `core/` chứa cấu hình, JWT và error handling dùng chung; `db/` quản lý Prisma client.
 - `modules/auth/` và `modules/server/` giữ route, controller, schema, service, repository và test gần domain.
 - HTTP/unit tests dùng repository in-memory. PostgreSQL integration suite có guard `TEST_DATABASE_URL` và đã PASS 7/7, SKIP 0 trên database `discord_clone_test` riêng ngày 24/11/2026.
-- Slice 1 tạo và lưu `inviteCode` trong PostgreSQL. Slice 2 sẽ triển khai việc Owner xem, sao chép và tạo lại mã, cùng luồng tham gia server qua link. Chi tiết API và hành vi link còn OPEN.
+- Slice 2 mở endpoint `/api/servers/:serverId/invite` và `/invite/regenerate` dưới Server cho Owner. Join dùng `POST /api/servers/join`. Backend thực thi quyền roster, leave, kick, ban và duyệt trong module Server. DTO create/list/detail giữ nguyên.
 
 ### Shared contract
 
@@ -125,7 +127,8 @@ flowchart LR
 | Hạng mục | Backlog | Trạng thái xác minh 24/11/2026 |
 |---|---|---|
 | Server, owner membership, Category/Channel seed | Issues #3–#11 | IMPLEMENTED; PostgreSQL test/development runtime VERIFIED 24/11/2026 |
-| Join/member lifecycle và dynamic permission | #12–#17 | PLANNED; MVP chỉ có fixed MembershipRole |
+| Invite, join và member lifecycle | #12–#17 | SOURCE-IMPLEMENTED trên nhánh MEM-2 với fixed MembershipRole |
+| Dynamic permission, role assignment, unban, transfer ownership | #12–#17 | PLANNED ngoài MEM-2 |
 | Socket.IO, chat, presence, DM | #18–#27 | PLANNED; chưa có dependency Socket.IO |
 | LiveKit voice/video | #28–#36 | PLANNED; chưa có dependency LiveKit |
 | YouTube Watch Together | #37–#45 | PLANNED; chưa có IFrame integration/protocol |

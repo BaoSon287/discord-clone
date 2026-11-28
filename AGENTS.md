@@ -54,16 +54,16 @@ Repository là npm workspaces gồm `client`, `server`, `shared`. Dùng root scr
 - UI đăng ký, đăng nhập, route `/app` được bảo vệ và logout phía client.
 - `POST /api/servers`, `GET /api/servers`, `GET /api/servers/:serverId` với JWT và membership scope.
 - UI server list, wizard ba bước, sidebar và Server detail placeholder.
-- SRV-1 đã triển khai, đang chờ review/commit. Migration PostgreSQL đã VERIFIED trên database test riêng và development local ngày 24/11/2026. Production migration chưa thực hiện.
+- SRV-1 đã merge vào main qua PR #65. Migration PostgreSQL đã VERIFIED trên database test riêng và development local ngày 24/11/2026. Production migration chưa thực hiện.
 - Prisma schema/migration Slice 1 có `Server`, `ServerMembership`, `Category`, `Channel` và fixed enums.
 - Shared DTO/Zod schema cho Auth và Server.
-- Test contract Auth/Server dùng repository in-memory. PostgreSQL integration trên database test riêng PASS 7/7, SKIP 0. Browser walkthrough ngày 24/11/2026 PASS với cả sáu template. Component tests dùng Vitest và React Testing Library.
-- Slice 1 chỉ tạo và lưu `inviteCode`. Slice 2 sẽ triển khai việc Owner xem, sao chép và tạo lại mã, cùng luồng tham gia server qua link. Chi tiết API và hành vi link còn OPEN.
+- Test contract Auth/Server dùng repository in-memory. Ngày 24/11/2026, PostgreSQL integration SRV-1 trên database test riêng PASS 7/7, SKIP 0 và browser walkthrough PASS với cả sáu template. Component tests dùng Vitest và React Testing Library.
+- MEM-2 đã triển khai trên nhánh `feature/invitation-membership-slice-2`, đang chờ commit và PR. Invite dành cho Owner, join qua `/invite#<code>`, danh sách thành viên, leave, kick, ban và join approval dùng quyền REST theo membership hiện tại. PostgreSQL integration trên `discord_clone_test` PASS 15/15, SKIP 0. Migration MEM-2 đã xác minh trên test riêng, chưa deploy production.
 
 ### Đang lên kế hoạch, chưa được xem là đã triển khai
 
-- Join/member lifecycle, dynamic role và permission.
-- Channel management, message, direct message, presence và moderation.
+- Dynamic role, role assignment, unban, transfer ownership và advanced permission.
+- Channel management, message, direct message, presence và System Admin moderation.
 - Socket.IO/realtime và Redis.
 - LiveKit voice/video.
 - YouTube Watch Together.

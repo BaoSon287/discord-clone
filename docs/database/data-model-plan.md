@@ -1,9 +1,12 @@
-# Mô hình dữ liệu hiện tại và kế hoạch Slice 1
+# Mô hình dữ liệu hiện tại và kế hoạch phát triển
 
 **Nguồn thiết kế database chính:** file này là nguồn duy nhất cho schema hiện tại và thay đổi đã duyệt.
 
-**Đối chiếu source:** `server/prisma/schema.prisma`, migration init và migration additive `20261124090000_add_server_management`, ngày 24/11/2026.
-**Trạng thái:** SRV-1 đã triển khai, đang chờ review/commit. Ngày 24/11/2026, migration PostgreSQL đã VERIFIED trên test riêng và development local, integration PASS 7/7, SKIP 0 và browser walkthrough PASS với cả sáu template. Production migration chưa thực hiện.
+**Đối chiếu source:** `server/prisma/schema.prisma`, migration init, `20261124090000_add_server_management` và `20261127150000_add_invitation_membership`.
+
+**Trạng thái:** SRV-1 đã merge vào `main` qua PR #65. MEM-2 đã triển khai trên nhánh feature, đang chờ commit và PR. Production migration chưa deploy.
+
+**Xác minh:** Ngày 24/11/2026, SRV-1 đã xác minh migration trên test riêng và development local, integration PASS 7/7, SKIP 0 và browser walkthrough PASS với cả sáu template. Ngày 28/11/2026, MEM-2 đã xác minh migration trên `discord_clone_test`, integration PASS 15/15, SKIP 0.
 
 ## 1. Mô hình đã triển khai — SOURCE-VERIFIED
 
@@ -57,7 +60,7 @@ Ngoài Slice 1: join/approval/kick/ban, upload ảnh, edit/delete/soft-delete Se
 
 ## 4. Model registry
 
-| Model/concept | Trạng thái | Slice 1 fields chính | Ghi chú |
+| Model/concept | Trạng thái | Fields chính | Ghi chú |
 |---|---|---|---|
 | `User` | IMPLEMENTED | schema giữ nguyên | Thêm relation Prisma khi triển khai nhưng không đổi Auth fields/contract |
 | `Server` | IMPLEMENTED; DB VERIFIED | UUID id, name, ownerId, templateKey, inviteCode, imageUrl?, requiresApproval, timestamps | ownerId từ JWT; create API không nhận imageUrl |
@@ -65,7 +68,9 @@ Ngoài Slice 1: join/approval/kick/ban, upload ảnh, edit/delete/soft-delete Se
 | `Category` | IMPLEMENTED; DB VERIFIED | UUID id, serverId, name, position | model riêng; hai seed bắt buộc mỗi template |
 | `Channel` | IMPLEMENTED; DB VERIFIED | UUID id, serverId, categoryId, name, type, position | type chỉ TEXT/VOICE; composite FK bảo đảm cùng Server |
 | `ServerInvite`, `Role`, `MemberRole`, `PermissionOverwrite` | KHÔNG THUỘC MVP | không tạo | Long-term behavior được giữ ở requirements/Phase 2, không scaffold sớm |
-| join request, ban, message, watch-party models | LATER SLICE | chưa chốt trong migration Slice 1 | Chỉ thiết kế khi slice sở hữu bắt đầu |
+| `ServerJoinRequest` | IMPLEMENTED; TEST DB VERIFIED | UUID id, serverId, userId, status, createdAt, decidedAt | Một đơn `PENDING` trên mỗi cặp server/user |
+| `ServerBan` | IMPLEMENTED; TEST DB VERIFIED | serverId, userId, createdAt | Khóa chính theo cặp server/user |
+| Message, watch-party models | LATER SLICE | thiết kế trong slice tương ứng | Chưa triển khai |
 
 ### 4.1 Enum đã duyệt
 
@@ -101,7 +106,7 @@ enum ServerTemplate {
 | `templateKey` | `ServerTemplate` | Prisma enum và shared Zod cùng giới hạn sáu key |
 | `inviteCode` | `String @unique` | đúng 12 ký tự URL-safe, secure random, unique toàn cục |
 | `imageUrl` | `String?` | field dự phòng; create API Slice 1 không nhận và UI không upload |
-| `requiresApproval` | `Boolean @default(false)` | dùng cho slice join sau; không có hành vi approval ở Slice 1 |
+| `requiresApproval` | `Boolean @default(false)` | MEM-2 dùng khi join; chỉ Owner đổi được |
 | `createdAt` | `DateTime @default(now())` | theo convention hiện tại |
 | `updatedAt` | `DateTime @updatedAt` | theo convention hiện tại |
 
@@ -109,7 +114,7 @@ Owner invariant gồm hai phần: `Server.ownerId` trỏ tới User và cùng tr
 
 ### 4.3 ServerMembership
 
-Fields đã duyệt: `serverId`, `userId`, `role`, `joinedAt`. Owner nhận ADMIN; member thường trong slice join sau nhận MEMBER.
+Fields đã duyệt: `serverId`, `userId`, `role`, `joinedAt`. Owner nhận ADMIN. Người dùng tham gia trực tiếp hoặc được duyệt trong MEM-2 nhận MEMBER.
 
 Phương án đã triển khai là UUID `id` cùng `@@unique([serverId, userId])`. Thiết kế giữ index bắt đầu bằng `userId` cho query “my servers” và FK tới Server/User. Unique index bắt đầu bằng `serverId` đã hỗ trợ member lookup theo Server nên không thêm index `serverId` trùng lặp.
 
@@ -197,7 +202,15 @@ Mọi write dùng cùng transaction client. Bất kỳ lỗi nào rollback toàn
 - `GET /api/servers`: bắt buộc Auth; chỉ query qua membership của user hiện tại; ưu tiên trả Server summary để tránh payload tăng theo số Channel.
 - `GET /api/servers/:serverId`: tải sidebar detail cho member; server không tồn tại và server không có membership đều trả 404 để không lộ server riêng tư.
 
-Response loại trừ passwordHash, owner credentials, internal error và dữ liệu của Server ngoài membership. Slice 1 tạo và lưu `inviteCode` trong PostgreSQL. Các response create/list/detail đều loại trừ mã. Phạm vi Slice 2 đã duyệt gồm Owner xem, sao chép và tạo lại mã, cùng luồng tham gia server qua link. Chi tiết API và hành vi link còn OPEN.
+Response loại trừ passwordHash, owner credentials, internal error và dữ liệu của Server ngoài membership. Slice 1 tạo và lưu `inviteCode` trong PostgreSQL. Các response create/list/detail đều loại trừ mã. Phạm vi Slice 2 đã duyệt gồm Owner xem, sao chép và tạo lại mã, cùng luồng tham gia qua `/invite#<code>`.
+
+## 8.1 MEM-2 — Invitation và Membership
+
+- Tái sử dụng `Server.inviteCode`, `Server.requiresApproval`, `ServerMembership` và `MembershipRole`. Chỉ endpoint invite dành cho Owner trả mã. Tạo lại dùng bộ sinh hiện tại, tối đa năm lần khi trùng đúng unique constraint, và từ chối mã trùng giá trị hiện hành. Không lưu lịch sử mã.
+- `ServerBan` dùng khóa chính `(serverId, userId)` và `createdAt`. `ServerJoinRequest` có UUID, `serverId`, `userId`, `status`, `createdAt` và `decidedAt` nullable. Trạng thái là `PENDING`, `APPROVED`, `REJECTED`. Partial unique index trên `(serverId,userId)` chỉ áp dụng cho `PENDING`, cho phép lưu lần nộp đã xử lý.
+- FK đến Server dùng CASCADE. FK đến User dùng RESTRICT như membership. Migration chỉ thêm bảng, enum và index mới. Giữ migration Slice 1 nguyên vẹn.
+- Các lượt đọc invite, roster và danh sách đơn dùng cùng snapshot PostgreSQL cho quyền và dữ liệu, không khóa ghi hàng Server. Các thao tác ghi kiểm tra quyền ban đầu rồi lấy khóa hàng Server và kiểm tra lại membership, quyền và trạng thái liên quan trước khi ghi. Join kiểm tra lại mã hiện hành, tài khoản, ban và membership sau khóa. Approve và ban cập nhật trạng thái cùng membership trong một transaction.
+- Join giới hạn 12 lần cho mỗi tài khoản trong mọi cửa sổ trượt 60 giây trên từng API process. Mỗi process giữ lịch sử lượt thử trong bộ nhớ, dọn mục hết hạn khi xử lý join và bắt đầu lại quota khi restart. Nộp lại sau reject có cooldown 60 giây theo cặp server/user dựa trên thời điểm quyết định lưu trong PostgreSQL. Các đơn pending vẫn chờ quyết định sau rotate hoặc tắt yêu cầu duyệt.
 
 ## 9. Migration và test protocol
 
