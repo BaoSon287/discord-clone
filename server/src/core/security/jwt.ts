@@ -9,7 +9,7 @@ export function createAccessToken(userId: string): string {
   });
 }
 
-export function verifyAccessToken(token: string): string {
+export function verifyAccessTokenClaims(token: string) {
   const payload = jwt.verify(token, getJwtSecret(), {
     algorithms: ["HS256"]
   });
@@ -18,5 +18,9 @@ export function verifyAccessToken(token: string): string {
     throw new Error("Invalid token payload");
   }
 
-  return payload.sub;
+  return { ...payload, sub: payload.sub };
+}
+
+export function verifyAccessToken(token: string): string {
+  return verifyAccessTokenClaims(token).sub;
 }

@@ -2,7 +2,7 @@
 
 **Version:** 1.1 — Slice 1 plan finalized
 
-**Status:** SRV-1 and MEM-2 are merged into `main` in PRs #65 and #66. CHAN-3 is implemented on its feature branch and awaits its commit and PR. CHAN-3 has not been deployed to production.
+**Status:** SRV-1, MEM-2 and CHAN-3 are merged into `main` in PRs #65–#67. CHAT-4 is implemented on its feature branch and awaits review, commit and PR. The CHAT-4 migration has not been deployed to production.
 
 **Requirements baseline:** `docs/requirements.md` (SRS v2.1)
 
@@ -30,7 +30,7 @@
 | Database | PostgreSQL + Prisma | Keep provider and existing migrations |
 | CI | Backend, frontend and security checks reported SUCCESS after PR #64 | Verify on current `main` |
 | Agent guidance | Root `AGENTS.md`, architecture documentation | Link approved SRS/roadmap when docs are committed |
-| Core Discord features | SRV-1 and MEM-2 are merged. CHAN-3 Channel management is implemented on its feature branch. Messaging, Socket.IO, LiveKit and Watch Party are planned. | Review CHAN-3 before continuing to CHAT-4 |
+| Core Discord features | SRV-1 through CHAN-3 are merged. CHAT-4 implements TEXT messaging with Socket.IO. LiveKit and Watch Party remain planned. | Review CHAT-4 before VOICE-5 |
 
 ### Preparation gate — DOC-0: Review persistence safety
 
@@ -90,7 +90,7 @@
 - Member joins, sees their membership, leaves; kick vs ban enforced; no role restoration on rejoin.
 - Optional approval flag: applicant enters `PENDING`, sees only server name/image and application status until approved.
 - Enforce the fixed ADMIN/MODERATOR/MEMBER policy; new regular members receive MEMBER and owner authority remains separate from ADMIN.
-- Apply membership and ban checks to REST. System Admin moderation and permission checks for Socket.IO and LiveKit remain planned.
+- Apply membership and ban checks to REST. Basic Socket.IO membership authorization is implemented in CHAT-4. System Admin moderation, dynamic permissions and LiveKit checks remain planned.
 
 **Acceptance**
 - Join by server ID, an invalid or revoked invite, or a banned account all fail. Preview alone creates neither membership nor a join request.
@@ -124,13 +124,15 @@
 
 ### Slice 4 — CHAT-4: Persistent real-time text messaging
 
-**User outcome:** two authorized members exchange messages instantly in the same TEXT channel and see history after refreshing.
+**Status:** implemented on the feature branch, pending review, commit and PR. The migration was applied on the isolated PostgreSQL test database.
+
+**User outcome:** two authorized members exchange messages in the same TEXT channel and see history after refreshing.
 
 **In scope**
 - Paginated message history from PostgreSQL; send/receive via Socket.IO.
-- Authenticate socket connections; authorize every join/send/event; remove access after kick/ban.
+- Authenticate socket connections; authorize every join/send/event; revoke all subscribed tabs after leave, kick or ban.
 - Persist before broadcast; client nonce/idempotency for safe retry; clear pending/error UI.
-- Author edits/deletes own message; show `(edited)`; delete disappears from UI. Enforce 2,000-character standard limit.
+- Enforce a 2,000-code-point limit. Keep history after authors leave and reject hard deletion of channels with messages.
 
 **Acceptance**
 - Two client sessions exchange a message; refresh restores the persisted history.
@@ -140,7 +142,7 @@
 
 **Dependencies:** CHAN-3.
 
-**Do not build now:** advanced DM, uploads, GIF/Tenor, voice notes, thread, forwarding, full-text search, rich notifications.
+**Deferred:** message edit/delete, DM, attachments, reactions, threads, voice messages, rich embeds, dynamic Channel permissions and multi-instance Socket.IO.
 
 ### Slice 5 — VOICE-5: Basic LiveKit voice/video
 
@@ -267,4 +269,4 @@ The implementation followed this order: contract → persistence → template/do
 
 **Definition of research done:** the synchronization mechanism has reproducible tests under selected network disturbances; telemetry and analysis are documented and provide measured evidence, including API limitations.
 
-**Next actionable work:** review CHAN-3 diffs and tests. Run the PostgreSQL integration suite only on verified `discord_clone_test`. Production migration requires separate approval.
+**Next actionable work:** review CHAT-4 diffs and tests. Run the PostgreSQL integration suite only on verified `discord_clone_test`. Production migration requires separate approval.

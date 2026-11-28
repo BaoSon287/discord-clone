@@ -36,7 +36,7 @@ Stack đã chốt, không thay đổi nếu chưa có quyết định rõ ràng 
 - Database chính thức: PostgreSQL với Prisma ORM. Không thêm ORM hoặc database thứ hai.
 - Shared contract: TypeScript + Zod trong workspace `shared/`.
 - Authentication hiện tại: bearer JWT HS256, `sub = user.id`, thời hạn 1 giờ; bcrypt cho password.
-- Realtime dự kiến: Socket.IO — chưa triển khai.
+- Realtime: Socket.IO cho TEXT chat trong CHAT-4, một backend instance.
 - Voice/Video dự kiến: LiveKit — chưa triển khai.
 - Watch Party/YouTube và Redis: mới ở trạng thái kế hoạch.
 - Testing: Vitest; Supertest cho HTTP backend. Playwright chỉ bổ sung khi có luồng E2E cần kiểm tra.
@@ -53,18 +53,20 @@ Repository là npm workspaces gồm `client`, `server`, `shared`. Dùng root scr
 - `GET /api/auth/me` với bearer JWT.
 - UI đăng ký, đăng nhập, route `/app` được bảo vệ và logout phía client.
 - `POST /api/servers`, `GET /api/servers`, `GET /api/servers/:serverId` với JWT và membership scope.
-- UI server list, wizard ba bước, sidebar và Server detail placeholder.
+- UI server list, wizard ba bước, sidebar và ServerDetailPage.
 - SRV-1 đã merge vào main qua PR #65. Migration PostgreSQL đã VERIFIED trên database test riêng và development local ngày 24/11/2026. Production migration chưa thực hiện.
 - Prisma schema/migration Slice 1 có `Server`, `ServerMembership`, `Category`, `Channel` và fixed enums.
 - Shared DTO/Zod schema cho Auth và Server.
 - Test contract Auth/Server dùng repository in-memory. Ngày 24/11/2026, PostgreSQL integration SRV-1 trên database test riêng PASS 7/7, SKIP 0 và browser walkthrough PASS với cả sáu template. Component tests dùng Vitest và React Testing Library.
-- MEM-2 đã triển khai trên nhánh `feature/invitation-membership-slice-2`, đang chờ commit và PR. Invite dành cho Owner, join qua `/invite#<code>`, danh sách thành viên, leave, kick, ban và join approval dùng quyền REST theo membership hiện tại. PostgreSQL integration trên `discord_clone_test` PASS 15/15, SKIP 0. Migration MEM-2 đã xác minh trên test riêng, chưa deploy production.
+- MEM-2 đã merge vào main qua PR #66. Invite dành cho Owner, join qua `/invite#<code>`, danh sách thành viên, leave, kick, ban và join approval dùng quyền REST theo membership hiện tại. PostgreSQL integration trên `discord_clone_test` PASS 15/15, SKIP 0. Migration MEM-2 đã xác minh trên test riêng, chưa deploy production.
+- CHAN-3 đã merge qua PR #67, gồm CRUD và sắp xếp Category/Channel theo quyền cố định.
+- CHAT-4 triển khai lịch sử TEXT, gửi qua Socket.IO, reconnect, idempotency và thu hồi quyền sau leave/kick/ban. Migration additive đã chạy trên test riêng, production chưa chạy. Nhánh đang chờ review, commit và PR.
 
 ### Đang lên kế hoạch, chưa được xem là đã triển khai
 
 - Dynamic role, role assignment, unban, transfer ownership và advanced permission.
-- Channel management, message, direct message, presence và System Admin moderation.
-- Socket.IO/realtime và Redis.
+- Message edit/delete, reactions, threads, attachments, direct message, presence và System Admin moderation.
+- Multi-instance Socket.IO và Redis.
 - LiveKit voice/video.
 - YouTube Watch Together.
 - Playwright E2E.
@@ -199,7 +201,7 @@ Các lệnh chuẩn từ repository root:
 - Không log password, bearer token, JWT secret, database URL hoặc dữ liệu cá nhân nhạy cảm.
 - Giữ password hashing bằng bcrypt và JWT algorithm/expiry hiện tại trừ khi task được phê duyệt thay đổi auth contract.
 - CORS dùng allowlist cấu hình; không chuyển sang wildcard có credentials.
-- Với Socket.IO/LiveKit trong tương lai, xác thực handshake/token ở backend và kiểm tra membership cho từng room/channel. PLANNED không phải là bằng chứng các bảo vệ này đã có.
+- CHAT-4 xác thực JWT handshake, kiểm tra membership và ban ở backend khi subscribe, gửi và phân phối. Với LiveKit, yêu cầu áp dụng kiểm tra tương ứng khi triển khai.
 - Secret chỉ nằm trong environment/secret manager; `.env.example` chỉ dùng placeholder.
 
 ## Git và phạm vi thay đổi

@@ -9,6 +9,7 @@ import ServerListPage from "./ServerListPage";
 import { createServer, getServerDetail, listServers, writeChannelLayout } from "./server.api";
 
 vi.mock("./server.api");
+vi.mock("./ChannelChat", () => ({ default: () => null }));
 
 const server: ServerDetail = {
   id: "server-1",

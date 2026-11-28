@@ -48,6 +48,7 @@ model User {
   serverMemberships ServerMembership[]
   serverBans        ServerBan[]
   serverJoinRequests ServerJoinRequest[]
+  messages          Message[]
 }
 
 model Server {
@@ -129,5 +130,24 @@ model Channel {
   position   Int
   category   Category    @relation(fields: [serverId, categoryId], references: [serverId, id], onDelete: Cascade)
 
+  nextMessageSequence BigInt @default(1)
+  messages Message[]
+
   @@index([serverId, categoryId, position])
+}
+
+model Message {
+  id              String   @id @default(uuid()) @db.Uuid
+  channelId       String   @db.Uuid
+  authorId        String   @db.Uuid
+  clientMessageId String   @db.Uuid
+  body            String
+  sequence        BigInt
+  createdAt       DateTime @default(now())
+  channel         Channel  @relation(fields: [channelId], references: [id], onDelete: Restrict)
+  author          User     @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@unique([channelId, sequence])
+  @@unique([channelId, authorId, clientMessageId])
+  @@index([authorId])
 }

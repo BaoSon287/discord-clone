@@ -2,6 +2,7 @@ import type { ServerDetailResponse } from "@discord-clone/shared";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ApiError } from "../../services/apiClient";
+import ChannelChat from "./ChannelChat";
 import ChannelSidebar from "./ChannelSidebar";
 import { getServerDetail } from "./server.api";
 import { serverInitial } from "./server.ui";
@@ -95,21 +96,15 @@ export default function ServerDetailPage() {
         </header>
         <ServerMembershipPanel key={server.id} serverId={server.id} token={token}
           initialApproval={server.requiresApproval} onLeave={() => navigate("/app", { replace: true })} />
-        <div className="flex flex-1 items-center justify-center p-8">
+        {selectedChannel?.type === "TEXT" ? (
+          <ChannelChat key={`${server.id}:${selectedChannel.id}`} serverId={server.id} channelId={selectedChannel.id} token={token} />
+        ) : <div className="flex flex-1 items-center justify-center p-8">
           {selectedChannel ? <div className="max-w-lg text-center">
-            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#2b2d31] text-4xl">
-              {selectedChannel?.type === "VOICE" ? "🎙️" : "💬"}
-            </div>
-            <h2 className="mt-5 text-2xl font-bold">
-              {selectedChannel?.type === "VOICE" ? "Kênh thoại đã sẵn sàng" : `Chào mừng đến #${selectedChannel?.name ?? "channel"}`}
-            </h2>
-            <p className="mt-2 text-[#b5bac1]">
-              {selectedChannel?.type === "VOICE"
-                ? "Voice realtime sẽ được triển khai ở slice sau."
-                : "Nhắn tin sẽ được triển khai ở slice sau. Đây là giao diện placeholder của Slice 1."}
-            </p>
+            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#2b2d31] text-4xl">🎙️</div>
+            <h2 className="mt-5 text-2xl font-bold">Kênh thoại đã sẵn sàng</h2>
+            <p className="mt-2 text-[#b5bac1]">Voice realtime sẽ được triển khai ở slice sau.</p>
           </div> : <p className="text-[#b5bac1]">Server chưa có kênh.</p>}
-        </div>
+        </div>}
       </main>
     </div>
   );

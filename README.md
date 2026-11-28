@@ -10,8 +10,9 @@
 - Backend Auth/Server được tổ chức theo modular monolith: route → controller → schema/service → repository → Prisma.
 - Shared workspace chứa DTO/Zod Auth và Server; HTTP/unit/API-client tests bảo vệ contract hiện tại.
 - Slice 2 thêm link mời cho Owner, join và duyệt đơn, danh sách thành viên, leave, kick và ban. Xem quy tắc quyền và migration additive trong tài liệu database và roadmap.
-- Role assignment, unban, transfer ownership, dynamic permission, realtime messaging, voice/video và đồng bộ YouTube **chưa được triển khai**.
-- Các chức năng realtime vẫn chưa có E2E test; kết quả kiểm kê cũ nằm tại [biên bản 13/11/2026](docs/testing/verification-2026-11-13.md).
+- Slice 3 thêm CRUD và sắp xếp Category/Channel theo quyền cố định. Slice 4 thêm TEXT chat Socket.IO, lịch sử PostgreSQL, reconnect và thu hồi quyền realtime. Migration Slice 4 đã chạy trên PostgreSQL test riêng. Production migration còn chờ.
+- Role assignment, unban, transfer ownership, dynamic permission, edit/delete tin nhắn, voice/video và đồng bộ YouTube vẫn được hoãn.
+- Realtime có PostgreSQL và Socket.IO integration tests; Playwright E2E vẫn ở backlog. Kết quả kiểm kê cũ nằm tại [biên bản 13/11/2026](docs/testing/verification-2026-11-13.md).
 
 ## Công nghệ
 
@@ -21,7 +22,8 @@
 - Authentication: bearer JWT, bcrypt
 - Shared contract: TypeScript, Zod
 - Testing: Vitest, Supertest
-- Dự kiến: Socket.IO, Redis, LiveKit, YouTube IFrame Player API
+- Realtime TEXT chat: Socket.IO
+- Dự kiến: Redis, LiveKit, YouTube IFrame Player API
 
 ## Tài liệu
 

@@ -1,4 +1,5 @@
 import type { CreateCategoryRequest, CreateChannelRequest, MembershipRole, UpdateChannelLayoutRequest } from "@discord-clone/shared";
+import type { RealtimeAccess } from "../messages/realtime-access.js";
 import { AppError } from "../../core/errors/app-error.js";
 import type { ChannelRepository, ChannelTransaction } from "./channel.repository.js";
 
@@ -37,7 +38,7 @@ async function compact(items: LayoutItem[], save: (id: string, position: number)
 }
 
 export class ChannelService {
-  constructor(private readonly repository: ChannelRepository) {}
+  constructor(private readonly repository: ChannelRepository, private readonly realtime?: RealtimeAccess) {}
 
   private write<T>(serverId: string, userId: string, operation: (tx: ChannelTransaction, id: string) => Promise<T>): Promise<T> {
     return this.repository.withTransaction(async (tx) => {
@@ -107,11 +108,18 @@ export class ChannelService {
   }
 
   deleteChannel(serverId: string, userId: string, categoryId: string, channelId: string) {
-    return this.writeInCategory(serverId, userId, categoryId, async (tx, id) => {
-      const items = await tx.listChannels(id, categoryId);
-      requireItem(items, channelId, "Không tìm thấy kênh");
-      await tx.deleteChannel(id, categoryId, channelId);
-      await compact(items.filter((item) => item.id !== channelId), (itemId, position) => tx.updateChannel(id, categoryId, itemId, { position }));
-    });
+    const operation = async () => {
+      await this.writeInCategory(serverId, userId, categoryId, async (tx, id) => {
+        const items = await tx.listChannels(id, categoryId);
+        requireItem(items, channelId, "Không tìm thấy kênh");
+        if (await tx.findAnyMessage(channelId)) {
+          throw new AppError(409, "Không thể xóa kênh đã có tin nhắn.", "CHANNEL_HAS_MESSAGES");
+        }
+        await tx.deleteChannel(id, categoryId, channelId);
+        await compact(items.filter((item) => item.id !== channelId), (itemId, position) => tx.updateChannel(id, categoryId, itemId, { position }));
+      });
+      this.realtime?.onChannelDeleted?.({ serverId: serverId.toLowerCase(), channelId });
+    };
+    return this.realtime ? this.realtime.runMutation(serverId, operation) : operation();
   }
 }

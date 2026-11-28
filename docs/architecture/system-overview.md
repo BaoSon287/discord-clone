@@ -1,6 +1,6 @@
 # Kiến trúc hệ thống: hiện tại và dự kiến
 
-**Trạng thái:** SRV-1 đã merge vào `main` qua PR #65. MEM-2 có trong nhánh `feature/invitation-membership-slice-2`. Migration MEM-2 được áp dụng trên PostgreSQL test riêng. Production migration chưa thực hiện.
+**Trạng thái:** SRV-1 đến CHAN-3 đã merge vào `main` qua PR #65–#67. CHAT-4 đã triển khai trên nhánh feature, đang chờ review, commit và PR. Migration CHAT-4 đã áp dụng trên PostgreSQL test riêng và chưa áp dụng trên production.
 
 ## 1. Phần đã có trong mã nguồn
 
@@ -8,6 +8,8 @@
 flowchart LR
     U[Trình duyệt] -->|React Router| F[React 19 + Vite]
     F -->|fetch REST/JSON| A[Express 5]
+    F <-->|Socket.IO| S[Socket.IO cùng HTTP server]
+    S -->|Prisma Client| P
     A -->|Prisma Client + adapter-pg| P[(PostgreSQL 17 local)]
 ```
 
@@ -29,7 +31,7 @@ flowchart LR
 | điều hướng | path khác | chuyển về `/` | SOURCE-VERIFIED |
 
 - Đăng nhập lưu `accessToken` trong `sessionStorage`. `ProtectedRoute` gọi `/api/auth/me` trước khi render route bảo vệ. Logout xoá token và mã mời tạm của tab. Luồng login từ invite chỉ quay lại route nội bộ `/invite`.
-- UI có server list, wizard tạo Server ba bước, server bar, Channel sidebar và trang detail placeholder. Messaging, realtime voice/video và YouTube vẫn chưa triển khai.
+- UI có server list, wizard tạo Server ba bước, server bar, Channel sidebar và chat trong ServerDetailPage cho TEXT Channel. Realtime voice/video và YouTube vẫn ở trạng thái kế hoạch.
 - Component test dùng Vitest và React Testing Library cho wizard, chuyển trang sau khi tạo, trạng thái danh sách và thứ tự Category/Channel.
 
 ### Backend
@@ -46,8 +48,9 @@ flowchart LR
 | POST | `/api/servers` | Bearer JWT | strict-validate template/name; transaction tạo Server + owner membership + Category/Channel seed |
 | GET | `/api/servers` | Bearer JWT | liệt kê Server theo membership của `sub` |
 | GET | `/api/servers/:serverId` | Bearer JWT | trả Category/Channel có thứ tự nếu `sub` là member; non-member/not-found cùng 404 |
+| GET | `/api/servers/:serverId/channels/:channelId/messages` | Bearer JWT | lịch sử TEXT theo membership; mặc định 50, tối đa 100, cursor `before` hoặc `after`, `through` là mốc đồng bộ bao gồm chính nó |
 
-- JWT dùng HS256, `sub = user.id`, thời hạn cố định `1h`; `JWT_SECRET` bắt buộc lúc server khởi động. Chưa có refresh token, cookie, revoke/denylist, session table hay rate limiting.
+- JWT dùng HS256, `sub = user.id`, thời hạn cố định `1h`; `JWT_SECRET` bắt buộc lúc server khởi động. Chưa có refresh token, cookie, revoke/denylist, hay session table. MEM-2 giới hạn tốc độ join theo process.
 - Prisma 7 dùng `@prisma/adapter-pg`. Schema source có `User`, `Server`, `ServerMembership`, `Category`, `Channel` và ba enum Slice 1; migration additive đã chạy thành công trên PostgreSQL test riêng và development local.
 - Không có route `/`; `GET /` sẽ không phải health check. Health check đúng là `/api/health`.
 
@@ -58,7 +61,7 @@ auth.routes → auth.controller → auth.service → auth.repository → Prisma 
 server.routes → server.controller → server.schema → server.service → server.repository → Prisma transaction → PostgreSQL
 ```
 
-- `app.ts` lắp middleware, health route, Auth và Server module; `server.ts` chỉ nạp cấu hình và listen.
+- `app.ts` lắp REST và vẫn có thể dùng riêng trong HTTP tests. `server.ts` gắn Socket.IO lên cùng HTTP server với Express.
 - `core/` chứa cấu hình, JWT và error handling dùng chung; `db/` quản lý Prisma client.
 - `modules/auth/` và `modules/server/` giữ route, controller, schema, service, repository và test gần domain.
 - HTTP/unit tests dùng repository in-memory. PostgreSQL integration suite có guard `TEST_DATABASE_URL` và đã PASS 7/7, SKIP 0 trên database `discord_clone_test` riêng ngày 24/11/2026.
@@ -67,7 +70,10 @@ server.routes → server.controller → server.schema → server.service → ser
 ### Shared contract
 
 - Workspace `shared/` chứa request/response DTO và Zod schema Auth/Server được client/server dùng chung.
-- Chưa khai báo Socket.IO event contract vì realtime chưa được triển khai.
+- Shared chat contract định nghĩa `channel:subscribe`, `channel:unsubscribe`, `message:send`, `message:created`, `channel:accessRevoked` và cấu trúc ack. Subscribe trả `latestSequence`, send trả tin đã lưu.
+- Socket xác thực JWT qua handshake và ngắt khi hết hạn. Kiểm tra membership và ban khi subscribe, gửi và trước khi phát tới người nhận. Leave, kick và ban thu hồi tất cả tab đang theo dõi kênh của Server sau commit. Packet đã xếp hàng có thể đến muộn.
+- Mỗi Server nhận tối đa 16 tác vụ subscribe/gửi đang chạy hoặc chờ. Khi đầy, ACK trả `CHAT_BUSY`. Leave/kick/ban và xóa Channel chạy trước các tác vụ chat đang chờ sau khi tác vụ hiện tại kết thúc.
+- Tab đang xem TEXT Channel và còn kết nối tải bù một trang lịch sử mỗi 10 giây từ sequence liên tục cuối cùng. REST kiểm tra lại quyền trong từng lần đọc.
 
 ### Scripts hiện có
 
@@ -127,9 +133,10 @@ flowchart LR
 | Hạng mục | Backlog | Trạng thái xác minh 24/11/2026 |
 |---|---|---|
 | Server, owner membership, Category/Channel seed | Issues #3–#11 | IMPLEMENTED; PostgreSQL test/development runtime VERIFIED 24/11/2026 |
-| Invite, join và member lifecycle | #12–#17 | SOURCE-IMPLEMENTED trên nhánh MEM-2 với fixed MembershipRole |
+| Invite, join và member lifecycle | #12–#17 | MERGED vào main qua PR #66, dùng fixed MembershipRole |
 | Dynamic permission, role assignment, unban, transfer ownership | #12–#17 | PLANNED ngoài MEM-2 |
-| Socket.IO, chat, presence, DM | #18–#27 | PLANNED; chưa có dependency Socket.IO |
+| Socket.IO và TEXT chat | #18–#27 | IMPLEMENTED CHAT-4 trên nhánh feature, single instance |
+| Presence, DM và message editing | #18–#27 | DEFERRED |
 | LiveKit voice/video | #28–#36 | PLANNED; chưa có dependency LiveKit |
 | YouTube Watch Together | #37–#45 | PLANNED; chưa có IFrame integration/protocol |
 | Redis | hướng thiết kế trong #38 | PLANNED; chưa có dependency/config |

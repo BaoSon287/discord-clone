@@ -2,7 +2,7 @@
 
 **Version:** 2.1 — Slice 1 baseline approved
 
-**Status:** SRV-1 and MEM-2 are merged into `main` in PRs #65 and #66. CHAN-3 is implemented on its feature branch and awaits its commit and PR. Later-slice OPEN items remain under review.
+**Status:** SRV-1, MEM-2 and CHAN-3 are merged into `main` in PRs #65–#67. CHAT-4 is implemented on its feature branch and awaits review, commit and PR. Later-slice OPEN items remain under review.
 
 **Verification (24/11/2026):** Slice 1 PostgreSQL migration VERIFIED on isolated test and local development. PostgreSQL integration PASS 7/7, SKIP 0. Browser walkthrough PASS for all six templates. Production migration has not been run.
 
@@ -82,14 +82,14 @@ Names such as `announcements`, `resources`, `media`, and `clips` are ordinary `T
 - **FR-PERM-01 [DEFERRED; Q16–Q17, Q110–Q124]** Dynamic roles, permission bitfields and Category/Channel overwrites remain long-term targets. Private Channels and per-Channel `VIEW_CHANNEL` checks are deferred. CHAN-3 scopes reads to current Server members.
 - **FR-PERM-02 [DEFERRED]** Channel/Category synced permissions follow Category changes; unsynced children retain own overwrites (Q14, Q76). `MANAGE_CHANNELS` scopes management of its Category and children (Q18, Q78), subject to backend privilege validation.
 - **FR-PERM-03 [DEFERRED, decision OPEN; Q77]** Moving a Channel to another Category is deferred. Option B said always sync; the user explanation says prompt to sync or retain current permissions. The decision stays open until the owning slice.
-- **FR-PERM-04 [IMPLEMENTED MEM-2 REST]** The backend enforces the fixed Owner/ADMIN/MODERATOR/MEMBER hierarchy for the MEM-2 REST endpoints. System Admin moderation and permission checks for Socket.IO and LiveKit remain planned for their respective slices.
+- **FR-PERM-04 [IMPLEMENTED MEM-2 REST]** The backend enforces the fixed Owner/ADMIN/MODERATOR/MEMBER hierarchy for the MEM-2 REST endpoints. CHAT-4 checks current membership for realtime chat. System Admin moderation, dynamic permissions and LiveKit authorization remain planned.
 
 ### 2.4 Messaging (minimal MVP + deferred target behavior)
 
-- **FR-MSG-01 [MVP proposal]** Send/receive text messages through Socket.IO for a TEXT channel, store them in PostgreSQL, load history with pagination, and expose server-side authentication and permission checks.
-- **FR-MSG-02 [DECIDED]** Author may edit/delete own messages anytime; edits show `(edited)`; `MANAGE_MESSAGES` may delete or pin others' messages, never edit their text. Deleted messages disappear from UI without placeholder (Q24–Q25). Broadcast successful message only after persistence; idempotent client nonce prevents duplicate send after retry (Q31).
+- **FR-MSG-01 [IMPLEMENTED CHAT-4]** Current members can send and read TEXT messages, including history from before they joined. Socket.IO authenticates JWTs and checks membership and bans in PostgreSQL. Leave, kick and ban revoke REST access and subscribed tabs. Packets already queued can arrive late. A kicked user can regain history access by rejoining through a valid invite.
+- **FR-MSG-02 [CHAT-4 persistence and idempotency implemented; edit/delete deferred]** Author may edit/delete own messages anytime; edits show `(edited)`; `MANAGE_MESSAGES` may delete or pin others' messages, never edit their text. Deleted messages disappear from UI without placeholder (Q24–Q25). Broadcast only after commit. A retry with the same client message ID returns the stored message. A different body with that ID conflicts (Q31). History uses exclusive sequence cursors, and reconnect fills gaps before advancing the contiguous cursor. Keep messages after the author leaves. Deleting a Channel with messages returns `409 CHANNEL_HAS_MESSAGES`.
 - **FR-MSG-03 [DECIDED]** Standard user message length <= **2,000 characters**; no Nitro plan implied by reference to higher limits (Q81).
-- **FR-MSG-04 [MVP proposal]** Basic direct message 1:1 if time allows after server chat. Group DM, file upload, custom emoji/GIF, voice notes, reactions, threaded replies, advanced search/forward, desktop notifications and rich message formatting are **PHASE_2** despite approved long-term behavior (Q23, Q26–Q30).
+- **FR-MSG-04 [DEFERRED from CHAT-4]** Basic direct message 1:1 if time allows after server chat. Group DM, file upload, custom emoji/GIF, voice notes, reactions, threaded replies, advanced search/forward, desktop notifications and rich message formatting are **PHASE_2** despite approved long-term behavior (Q23, Q26–Q30).
 - **FR-MSG-05 [DECIDED target behavior]** No read receipts; basic typing/unread markers may be added after reliable real-time text delivery (Q32).
 
 ### 2.5 Voice/video (supporting research)
@@ -145,8 +145,8 @@ These were chosen as desired behavior, **not mandatory MVP delivery** after the 
 - `AC-01`: Guest cannot create a Server. The authenticated JWT subject becomes owner without accepting an owner ID from the request. Transaction failure leaves no partial Server, membership, Category, or Channel.
 - `AC-01A`: Every created template matches the approved seed names/types/positions, and PostgreSQL prevents a Channel from referencing a Category in another Server.
 - `AC-02`: User lists only joined servers. Joining requires confirmation after opening a valid invitation link in the UI. The API rejects join by server ID and invalid or revoked codes. Pending application grants no channel access.
-- `AC-03`: MEM-2 enforces role-based REST authorization and revokes REST access after a ban. Future Socket.IO and LiveKit slices must enforce room permissions and revoke or disconnect existing room access after a ban.
-- `AC-04`: Chat message persists before broadcast; retry with same nonce does not create duplicate records; author edit/delete permissions enforced.
+- `AC-03`: MEM-2 enforces role-based REST authorization and revokes REST access after a ban. CHAT-4 revokes subscribed Socket.IO tabs after leave, kick or ban. LiveKit room checks are deferred to the voice slice.
+- `AC-04`: Chat message persists before broadcast. Retry is idempotent, reconnect recovers missing sequences and channels with history cannot be hard-deleted. Edit/delete permissions are deferred.
 - `AC-05`: Voice join requires CONNECT; reconnect behavior respects 30-second policy; previous room left on channel switch.
 - `AC-06`: Watch Party late join/reconnect obtains latest revision, synchronizes to expected position and rejects stale room control events.
 - `AC-07`: Relevant GitHub CI tests/checks must pass. Integration tests with isolated PostgreSQL validate real constraints; in-memory tests alone are insufficient.
@@ -170,8 +170,8 @@ These were chosen as desired behavior, **not mandatory MVP delivery** after the 
 1. **Slice 1 verification gate [VERIFIED]:** FK behavior and additive migration verified on dedicated PostgreSQL test and local development. Integration suite runs only on the dedicated test database.
 2. **Slice 1 [IMPLEMENTED, merged in PR #65]:** Create/list/detail Server → owner ADMIN membership → two Categories and static Channels → unique inviteCode with five attempts → wizard/sidebar/navigation.
 3. **Slice 2 [IMPLEMENTED, merged in PR #66]:** Owner invite management → authenticated join and approval → member list and leave → role-scoped kick/ban.
-4. **Slice 3 [IMPLEMENTED on feature branch]:** Manage Categories and TEXT/VOICE Channels with fixed roles and a membership-scoped sidebar. Private Channels, inter-Category moves and advanced permissions are deferred.
-5. **Slice 4:** Durable TEXT messaging + Socket.IO delivery and retry/idempotency.
+4. **Slice 3 [MERGED]:** Manage Categories and TEXT/VOICE Channels with fixed roles and a membership-scoped sidebar. Private Channels, inter-Category moves and advanced permissions are deferred.
+5. **Slice 4 [IMPLEMENTED on feature branch]:** Durable TEXT messaging, Socket.IO delivery, reconnect catch-up and idempotent send. The additive migration has been applied to the dedicated test database and has not been deployed to production.
 6. **Slice 5:** Basic LiveKit voice/video with access control.
 7. **Slice 6:** Watch Party: authoritative state/revisions, join/reconnect, control modes, queue and telemetry.
 8. **Research and Phase 2:** run experiments, document measured results, then consider deferred Discord-style features.
