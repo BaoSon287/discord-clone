@@ -7,6 +7,12 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
     return;
   }
 
-  console.error("Unhandled request error:", error);
+  if (error instanceof SyntaxError && "type" in error && error.type === "entity.parse.failed") {
+    res.status(400).json({ message: "JSON không hợp lệ" });
+    return;
+  }
+
+  // Parser errors can include the original body; Prisma errors can include invite codes.
+  console.error("Unhandled request error");
   res.status(500).json({ message: "Lỗi máy chủ" });
 };

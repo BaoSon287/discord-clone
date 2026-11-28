@@ -4,6 +4,7 @@ import { useNavigate } from "react-router";
 import CreateServerWizard from "./CreateServerWizard";
 import { listServers } from "./server.api";
 import { serverInitial } from "./server.ui";
+import { clearInviteCode } from "./invite-session";
 
 export default function ServerListPage() {
   const navigate = useNavigate();
@@ -36,6 +37,7 @@ export default function ServerListPage() {
 
   function handleLogout() {
     sessionStorage.removeItem("accessToken");
+    clearInviteCode();
     navigate("/login", { replace: true });
   }
 

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { getServerDetail } from "./server.api";
 import { serverInitial } from "./server.ui";
+import ServerMembershipPanel from "./ServerMembershipPanel";
 
 export default function ServerDetailPage() {
   const { serverId = "" } = useParams();
@@ -39,7 +40,7 @@ export default function ServerDetailPage() {
     );
   }
 
-  if (!server) {
+  if (!server || server.id.toLowerCase() !== serverId.toLowerCase()) {
     return <div className="flex min-h-screen items-center justify-center bg-[#313338] text-white">Đang tải server...</div>;
   }
 
@@ -86,6 +87,8 @@ export default function ServerDetailPage() {
           <span className="mr-2 text-2xl text-[#949ba4]">{selectedChannel?.type === "VOICE" ? "🔊" : "#"}</span>
           <h1 className="font-bold">{selectedChannel?.name ?? "Server"}</h1>
         </header>
+        <ServerMembershipPanel key={server.id} serverId={server.id} token={token}
+          initialApproval={server.requiresApproval} onLeave={() => navigate("/app", { replace: true })} />
         <div className="flex flex-1 items-center justify-center p-8">
           <div className="max-w-lg text-center">
             <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#2b2d31] text-4xl">

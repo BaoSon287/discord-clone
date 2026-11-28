@@ -6,7 +6,8 @@ import type {
   ServerRepository,
   ServerTransactionRepository
 } from "./server.repository.js";
-import { generateInviteCode, ServerService } from "./server.service.js";
+import { generateInviteCode } from "./invite-code.js";
+import { ServerService } from "./server.service.js";
 
 const createdDetail: ServerDetail = {
   id: "00000000-0000-4000-8000-000000000001",

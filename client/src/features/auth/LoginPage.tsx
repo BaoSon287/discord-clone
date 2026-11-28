@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
+import { inviteReturnState } from "../server/invite-session";
 import { login } from "./auth.api";
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const returnState = inviteReturnState(useLocation().state);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -16,7 +18,7 @@ export default function LoginPage() {
     try {
       const data = await login(email, password);
       sessionStorage.setItem("accessToken", data.accessToken);
-      navigate("/app", { replace: true });
+      navigate(returnState ? "/invite" : "/app", { replace: true, state: returnState });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Đăng nhập thất bại");
     } finally {
@@ -37,7 +39,7 @@ export default function LoginPage() {
         <button type="submit" disabled={loading} className="w-full rounded bg-[#5865f2] p-3 font-semibold text-white hover:bg-[#4752c4] disabled:opacity-50">
           {loading ? "Đang đăng nhập..." : "Đăng nhập"}
         </button>
-        <p className="mt-5 text-sm text-[#b5bac1]">Chưa có tài khoản? <Link to="/register" className="text-[#00a8fc] hover:underline">Đăng ký</Link></p>
+        <p className="mt-5 text-sm text-[#b5bac1]">Chưa có tài khoản? <Link to="/register" state={returnState} className="text-[#00a8fc] hover:underline">Đăng ký</Link></p>
       </form>
     </div>
   );

@@ -2,7 +2,7 @@
 
 **Version:** 1.1 — Slice 1 plan finalized
 
-**Status:** SRV-1 is implemented and awaiting review and commit. Its scope is approved by decisions Q110–Q124.
+**Status:** SRV-1 merged into `main` in PR #65. MEM-2 is implemented on its feature branch and awaiting its commit and PR.
 
 **Requirements baseline:** `docs/requirements.md` (SRS v2.1)
 
@@ -78,26 +78,29 @@
 
 ### Slice 2 — MEM-2: Invite, join, leave, minimum access control
 
-**Status:** PLANNED. Owner viewing, copying and regenerating the invite code, and joining through an invite link, are approved for MEM-2. Their API and detailed link behavior remain OPEN.
+**Status:** IMPLEMENTED on the feature branch. Owner manages the current invite and approval setting. Signed-in users join from `/invite#<code>`, list members and can leave unless they are the Owner. Moderation and approval follow fixed roles.
+
+**Verification (28/11/2026):** PostgreSQL integration PASS 15/15, SKIP 0 on isolated `discord_clone_test`. The MEM-2 migration has been verified on that database. Production migration is pending.
 
 **User outcome:** a second user can join a server using its persistent invite and lose access on removal.
 
 **In scope**
-- Let the Owner view, copy and regenerate the Server invite code. Users join through its invite link. Regeneration replaces the code and invalidates the old value.
+- Let the Owner view, copy and regenerate the Server invite code. A valid `/invite#<code>` link is the only join entry point. Regeneration replaces the code and invalidates the old value. The Server List shows only joined servers.
+- Resume the same invitation after Login or Register. Show a read-only server preview, then wait for explicit confirmation before sending the invite code to the join endpoint.
 - Member joins, sees their membership, leaves; kick vs ban enforced; no role restoration on rejoin.
 - Optional approval flag: applicant enters `PENDING`, sees only server name/image and application status until approved.
 - Enforce the fixed ADMIN/MODERATOR/MEMBER policy; new regular members receive MEMBER and owner authority remains separate from ADMIN.
-- Consistent membership checks in REST and subsequent Socket.IO/LiveKit integration paths.
+- Apply membership and ban checks to REST. System Admin moderation and permission checks for Socket.IO and LiveKit remain planned.
 
 **Acceptance**
-- Invalid/revoked invite fails; a banned account cannot rejoin.
+- Join by server ID, an invalid or revoked invite, or a banned account all fail. Preview alone creates neither membership nor a join request.
 - A pending applicant cannot retrieve channel data or messages.
 - Permission to approve, kick or ban is checked on backend; unauthorized actions fail.
 - Join requests and membership transitions withstand concurrency without duplicate active memberships.
 
 **Dependencies:** SRV-1.
 
-**Do not build now:** dynamic/custom roles, multiple roles per member, permission bitfields, full role-management UI, public discovery, or advanced hierarchy editing.
+**Do not build now:** manual code entry, direct join by server ID, public discovery, role assignment, dynamic/custom roles, permission bitfields, unban, ownership transfer, invite expiration/history/multiple active codes or realtime membership events.
 
 ### Slice 3 — CHAN-3: TEXT/VOICE channels and basic private access
 
@@ -265,4 +268,4 @@ The implementation followed this order: contract → persistence → template/do
 
 **Definition of research done:** the synchronization mechanism has reproducible tests under selected network disturbances; telemetry and analysis are documented and provide measured evidence, including API limitations.
 
-**Next actionable work:** review the SRV-1 diff and verification results before committing. Run the PostgreSQL integration suite only with a verified, dedicated `TEST_DATABASE_URL`. Production migration and MEM-2 require their own review.
+**Next actionable work:** review MEM-2 diffs, tests and migration. Run the PostgreSQL integration suite only on verified `discord_clone_test`. Production migration requires separate approval.

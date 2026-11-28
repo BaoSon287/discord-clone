@@ -2,9 +2,11 @@
 
 **Version:** 2.1 — Slice 1 baseline approved
 
-**Status:** SRV-1 is implemented and awaiting review and commit. Decisions Q110–Q124 are approved. Later-slice OPEN items remain under review.
+**Status:** SRV-1 merged into `main` in PR #65. MEM-2 is implemented on its feature branch and awaiting its commit and PR. Later-slice OPEN items remain under review.
 
 **Verification (24/11/2026):** Slice 1 PostgreSQL migration VERIFIED on isolated test and local development. PostgreSQL integration PASS 7/7, SKIP 0. Browser walkthrough PASS for all six templates. Production migration has not been run.
+
+**Verification (28/11/2026):** MEM-2 PostgreSQL integration PASS 15/15, SKIP 0 on isolated `discord_clone_test`. The MEM-2 migration has been verified on that database. Production migration is pending.
 
 **Scope decision:** Complex engineering is concentrated in YouTube Watch Party synchronization and experiments; other Discord-like functions are implemented at a practical basic level.
 
@@ -48,10 +50,12 @@ Actors: Guest, authenticated User, Server Owner (special ownership status), serv
 - **FR-SRV-05 [DECIDED MVP]** Slice 1 creates and lists only Servers for which the current user has a membership. It includes a basic sidebar and navigation into the newly created Server. Join, edit/delete, soft delete, invite regeneration, and channel reordering are later work.
 - **FR-SRV-06 [PHASE_2 target; Q3–Q4, Q68–Q69, Q74]** Ownership transfer and the 30-day soft-delete/restore/purge lifecycle remain desired behavior but are not part of Slice 1. Their re-authentication, retention, and FK semantics remain OPEN until their owning slice.
 - **FR-INV-01 [DECIDED; Q110–Q124]** Each Server stores one non-expiring `inviteCode`, unique across Servers, generated from cryptographically secure randomness as exactly 12 URL-safe characters. Creation retries unique collisions a bounded number of times. Later regeneration replaces the value and immediately invalidates the old code; regeneration and joining are not part of Slice 1.
-- **Invite access [DEFERRED TO SLICE 2]** Slice 1 generates and persists the code in PostgreSQL. The approved Slice 2 scope includes Owner viewing, copying and regenerating the code, and users joining through an invite link. The Owner-facing API and detailed link behavior remain OPEN.
-- **FR-MEM-01 [DECIDED MVP; Q110–Q124]** `MembershipRole` is the fixed set `ADMIN | MODERATOR | MEMBER`. Owner identity is separate in `Server.ownerId`; the owner also has an ADMIN membership and retains authority above ordinary ADMIN. A regular member receives MEMBER when later join behavior is implemented.
+- **FR-INV-02 [DECIDED MEM-2]** Only the Owner can read or replace the current invite code. Links use `/invite#<code>`. The client removes the fragment and posts the code in a JSON body. Code responses use `Cache-Control: no-store`. Create/list/detail continue to omit the code. The previous code stops being current on regeneration. MEM-2 keeps no invite history, expiration or additional links.
+- **FR-MEM-01 [DECIDED MVP; Q110–Q124]** `MembershipRole` is the fixed set `ADMIN | MODERATOR | MEMBER`. Owner identity is separate in `Server.ownerId`; the owner also has an ADMIN membership and retains authority above ordinary ADMIN. Joining or approving a regular member grants MEMBER.
 - **FR-MEM-02 [PHASE_2 target; Q7, Q10–Q12, Q21, Q73, Q75]** Dynamic/custom roles, multiple roles per member, editable role hierarchy, permission bitfields, and self-grant prevention remain recorded long-term behavior but are not implemented in the MVP. The MVP does not create `Role` or `MemberRole` tables or template-specific roles.
-- **FR-MEM-03 [LATER SLICE; Q2, Q5–Q6, Q22, Q70–Q72]** Join by invite, approval, kick, ban, leave, and member moderation remain planned after Slice 1. `requiresApproval` defaults to false so the future workflow has a stable Server setting.
+- **FR-MEM-03 [DECIDED MEM-2]** A signed-in user with a current invite joins as MEMBER when approval is off, otherwise files one pending request. An existing member or applicant receives their current state. Bans prevent joining. Owner and Admin can approve or reject. Only Owner can change `requiresApproval`, which defaults to false. Pending requests survive code rotation and settings changes and require an explicit decision. A rejected applicant can reapply with a current code after a 60-second cooldown. The join endpoint accepts up to 12 attempts per account per API process in a sliding 60-second window.
+- **FR-MEM-04 [DECIDED MEM-2]** Current members can list members and roles. Owner > Admin > Moderator > Member. Kick and ban require strictly higher authority and a different target. Owner cannot leave. Leave and kick remove membership. Ban records the ban and removes membership in one transaction. Role assignment, unban, ownership transfer and realtime membership events are outside MEM-2.
+- **FR-MEM-05 [DECIDED MEM-2, INVITE-ONLY]** Opening a valid `/invite#<code>` link is the only user-facing path to join. The client scrubs the fragment, sends guests through Login or Register, and returns to the same invite for confirmation. The signed-in user sees only the server name, image and whether approval is required before confirming. The client has no manual code entry, join by server ID or server discovery. The server list is membership-only. `POST /api/servers/invite/preview` requires JWT and the code in the JSON body, applies its own per-process rate limit, and performs no writes. `POST /api/servers/join` validates the current code at confirmation, regardless of how the caller obtained it. Membership can be created only when an Owner creates a server, a valid invite is confirmed without approval, or an authorized reviewer approves an invite-based request.
 - **FR-COMMUNITY-01 [PHASE_2; Q66, Q110–Q124]** The COMMUNITY template in Slice 1 is only a static Category/Channel seed. Community onboarding, conversion, special moderation, and advanced channel types are outside Slice 1.
 
 #### 2.2.1 Approved static template catalog
@@ -76,7 +80,7 @@ Names such as `announcements`, `resources`, `media`, and `clips` are ordinary `T
 - **FR-PERM-01 [PHASE_2 target; Q16–Q17, Q110–Q124]** The long-term role/overwrite model remains documented, but the MVP deliberately uses fixed membership roles and does not implement dynamic roles, permission bitfields, or advanced Category/Channel overwrites.
 - **FR-PERM-02 [PHASE_2 target]** Channel/Category synced permissions follow Category changes; unsynced children retain own overwrites (Q14, Q76). `MANAGE_CHANNELS` scopes management of its Category and children (Q18, Q78), subject to backend privilege validation.
 - **FR-PERM-03 [OPEN; Q77]** Move-to-another-Category behavior has inconsistent selections: option B said always sync; user explanation says prompt to sync or retain current permissions. **Do not implement without explicit confirmation**.
-- **FR-PERM-04 [LATER SLICE]** ADMIN/MODERATOR/MEMBER policy and System Admin moderation must be enforced on the backend when their endpoints are added. Slice 1 requires authenticated ownership and membership scoping only; it does not seed template-specific roles.
+- **FR-PERM-04 [IMPLEMENTED MEM-2 REST]** The backend enforces the fixed Owner/ADMIN/MODERATOR/MEMBER hierarchy for the MEM-2 REST endpoints. System Admin moderation and permission checks for Socket.IO and LiveKit remain planned for their respective slices.
 
 ### 2.4 Messaging (minimal MVP + deferred target behavior)
 
@@ -138,8 +142,8 @@ These were chosen as desired behavior, **not mandatory MVP delivery** after the 
 - Prisma schema and migrations use **PostgreSQL**; do not reset production/user data or change provider. Server creation atomically persists Server + unique inviteCode + owner ADMIN membership + two Categories + all template Channels.
 - `AC-01`: Guest cannot create a Server. The authenticated JWT subject becomes owner without accepting an owner ID from the request. Transaction failure leaves no partial Server, membership, Category, or Channel.
 - `AC-01A`: Every created template matches the approved seed names/types/positions, and PostgreSQL prevents a Channel from referencing a Category in another Server.
-- `AC-02`: User lists only joined servers. Invalid/revoked invitation fails. Pending application grants no channel access.
-- `AC-03`: Role-based endpoint and Socket.IO permissions prevent unauthorized read/write; ban disconnects or revokes existing room access.
+- `AC-02`: User lists only joined servers. Joining requires confirmation after opening a valid invitation link in the UI. The API rejects join by server ID and invalid or revoked codes. Pending application grants no channel access.
+- `AC-03`: MEM-2 enforces role-based REST authorization and revokes REST access after a ban. Future Socket.IO and LiveKit slices must enforce room permissions and revoke or disconnect existing room access after a ban.
 - `AC-04`: Chat message persists before broadcast; retry with same nonce does not create duplicate records; author edit/delete permissions enforced.
 - `AC-05`: Voice join requires CONNECT; reconnect behavior respects 30-second policy; previous room left on channel switch.
 - `AC-06`: Watch Party late join/reconnect obtains latest revision, synchronizes to expected position and rejects stale room control events.
@@ -162,8 +166,8 @@ These were chosen as desired behavior, **not mandatory MVP delivery** after the 
 ## 7. Implementation sequence (proposed)
 
 1. **Slice 1 verification gate [VERIFIED]:** FK behavior and additive migration verified on dedicated PostgreSQL test and local development. Integration suite runs only on the dedicated test database.
-2. **Slice 1 [IMPLEMENTED, awaiting review/commit]:** Create/list/detail Server → owner ADMIN membership → two Categories and static Channels → unique inviteCode with five attempts → wizard/sidebar/navigation.
-3. **Slice 2 [PLANNED]:** Owner views, copies or regenerates the code. Users join via invite link → approval/member lifecycle → fixed-role authorization. API and invite-link details are OPEN.
+2. **Slice 1 [IMPLEMENTED, merged in PR #65]:** Create/list/detail Server → owner ADMIN membership → two Categories and static Channels → unique inviteCode with five attempts → wizard/sidebar/navigation.
+3. **Slice 2 [IMPLEMENTED, awaiting commit and PR]:** Owner invite management → authenticated join and approval → member list and leave → role-scoped kick/ban.
 4. **Slice 3:** Manage Category/Channel and basic private access without introducing dynamic permission machinery.
 5. **Slice 4:** Durable TEXT messaging + Socket.IO delivery and retry/idempotency.
 6. **Slice 5:** Basic LiveKit voice/video with access control.
