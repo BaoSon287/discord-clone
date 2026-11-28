@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ServerDetailPage from "./ServerDetailPage";
 import ServerListPage from "./ServerListPage";
-import { createServer, getServerDetail, listServers } from "./server.api";
+import { createServer, getServerDetail, listServers, writeChannelLayout } from "./server.api";
 
 vi.mock("./server.api");
 
@@ -208,4 +208,151 @@ it("renders the server detail categories and their channels in API order", async
     voiceChannels.getByRole("button", { name: "General Voice" }),
     voiceChannels.getByRole("button", { name: "Team 1" })
   ]);
+});
+
+describe("Channel management", () => {
+  const managed = (data: ServerDetail) => ({ server: data, viewer: { canManageChannels: true } });
+
+  beforeEach(() => { vi.mocked(writeChannelLayout).mockResolvedValue({}); });
+
+  it.each([
+    { trigger: /tạo danh mục/i, name: "   ", reason: "Tên không được để trống." },
+    { trigger: /^Tạo kênh trong Text Channels$/, name: "🎙".repeat(101), reason: "Tên không được vượt quá 100 ký tự." }
+  ])("explains invalid layout names ($reason)", async ({ trigger, name, reason }) => {
+    vi.mocked(getServerDetail).mockResolvedValue(managed(server));
+    renderServerPages(`/servers/${server.id}`);
+    fireEvent.click(await screen.findByRole("button", { name: trigger }));
+    const dialog = within(screen.getByRole("dialog"));
+    const input = dialog.getByRole("textbox");
+    const save = dialog.getByRole<HTMLButtonElement>("button", { name: "Lưu" });
+
+    fireEvent.change(input, { target: { value: name } });
+    expect(dialog.getByRole("alert").textContent).toBe(reason);
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(save.disabled).toBe(true);
+    fireEvent.click(save);
+    expect(writeChannelLayout).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: `  ${"🎙".repeat(100)}  ` } });
+    expect(dialog.queryByRole("alert")).toBeNull();
+    expect(input.getAttribute("aria-invalid")).toBe("false");
+    expect(save.disabled).toBe(false);
+  });
+
+  it("hides management controls for a read-only viewer and allows channel selection", async () => {
+    vi.mocked(getServerDetail).mockResolvedValue({ server, viewer: { canManageChannels: false } });
+    renderServerPages(`/servers/${server.id}`);
+    fireEvent.click(await screen.findByRole("button", { name: "game-chat" }));
+    expect(screen.getByRole("heading", { name: "game-chat", level: 1 })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /tạo danh mục|tạo kênh|đổi tên|đưa game-chat|xóa general/i })).toBeNull();
+  });
+
+  it("creates, renames and confirms deleting an empty category", async () => {
+    const item = { id: "added-category", name: "Cộng đồng", position: 2, channels: [] };
+    vi.mocked(getServerDetail)
+      .mockResolvedValueOnce(managed(server))
+      .mockResolvedValueOnce(managed({ ...server, categories: [...server.categories, item] }))
+      .mockResolvedValueOnce(managed({ ...server, categories: [...server.categories, { ...item, name: "Hội nhóm" }] }))
+      .mockResolvedValueOnce(managed(server));
+    renderServerPages(`/servers/${server.id}`);
+
+    fireEvent.click(await screen.findByRole("button", { name: /tạo danh mục/i }));
+    let dialog = within(screen.getByRole("dialog", { name: "Tạo danh mục" }));
+    fireEvent.change(dialog.getByRole("textbox"), { target: { value: "  Cộng đồng  " } });
+    fireEvent.click(dialog.getByRole("button", { name: "Lưu" }));
+    await screen.findByRole("heading", { name: "Cộng đồng" });
+    expect(writeChannelLayout).toHaveBeenLastCalledWith("test-token", server.id, "", "POST", { name: "Cộng đồng" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Đổi tên Cộng đồng" }));
+    dialog = within(screen.getByRole("dialog", { name: "Đổi tên danh mục" }));
+    fireEvent.change(dialog.getByRole("textbox"), { target: { value: "Hội nhóm" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Lưu" }));
+    await screen.findByRole("heading", { name: "Hội nhóm" });
+    expect(writeChannelLayout).toHaveBeenLastCalledWith("test-token", server.id, "/added-category", "PATCH", { name: "Hội nhóm" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Xóa Hội nhóm" }));
+    dialog = within(screen.getByRole("dialog", { name: "Xác nhận xóa" }));
+    expect(writeChannelLayout).toHaveBeenCalledTimes(2);
+    fireEvent.click(dialog.getByRole("button", { name: "Xác nhận xóa" }));
+    await screen.findByText("Đã cập nhật danh sách kênh.");
+    expect(writeChannelLayout).toHaveBeenLastCalledWith("test-token", server.id, "/added-category", "DELETE");
+    expect(screen.queryByRole("heading", { name: "Hội nhóm" })).toBeNull();
+  });
+
+  it("creates a VOICE channel, keeps its ID selected on rename and falls back when it is deleted", async () => {
+    const channel = { id: "new-voice", name: "Phòng mới", type: "VOICE" as const, position: 2 };
+    const [text, voice] = server.categories;
+    const withChannel = (name: string) => managed({ ...server, categories: [text!, { ...voice!, channels: [...voice!.channels, { ...channel, name }] }] });
+    vi.mocked(getServerDetail)
+      .mockResolvedValueOnce(managed(server))
+      .mockResolvedValueOnce(withChannel(channel.name))
+      .mockResolvedValueOnce(withChannel("Phòng đổi tên"))
+      .mockResolvedValueOnce(managed(server));
+    renderServerPages(`/servers/${server.id}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Tạo kênh trong Voice Channels" }));
+    let dialog = within(screen.getByRole("dialog", { name: "Tạo kênh" }));
+    fireEvent.change(dialog.getByRole("textbox"), { target: { value: channel.name } });
+    fireEvent.change(dialog.getByRole("combobox"), { target: { value: "VOICE" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Lưu" }));
+    fireEvent.click(await screen.findByRole("button", { name: channel.name }));
+    expect(writeChannelLayout).toHaveBeenLastCalledWith("test-token", server.id, "/voice/channels", "POST", { name: channel.name, type: "VOICE" });
+    fireEvent.click(screen.getByRole("button", { name: "Đổi tên Phòng mới" }));
+    dialog = within(screen.getByRole("dialog", { name: "Đổi tên kênh" }));
+    expect(dialog.queryByRole("combobox")).toBeNull();
+    fireEvent.change(dialog.getByRole("textbox"), { target: { value: "Phòng đổi tên" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Lưu" }));
+    await screen.findByRole("heading", { name: "Phòng đổi tên", level: 1 });
+    expect(writeChannelLayout).toHaveBeenLastCalledWith("test-token", server.id, "/voice/channels/new-voice", "PATCH", { name: "Phòng đổi tên" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Xóa Phòng đổi tên" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Đóng" }));
+    expect(writeChannelLayout).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "Xóa Phòng đổi tên" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Xác nhận xóa" }));
+    await screen.findByRole("heading", { name: "general", level: 1 });
+    expect(writeChannelLayout).toHaveBeenLastCalledWith("test-token", server.id, "/voice/channels/new-voice", "DELETE");
+  });
+
+  it("moves categories and channels and retries a failed refresh without repeating the write", async () => {
+    const [text, voice] = server.categories;
+    const reordered = { ...server, categories: [{ ...voice!, position: 0 }, { ...text!, position: 1 }] };
+    const final = { ...reordered, categories: [reordered.categories[0]!, {
+      ...reordered.categories[1]!, channels: [...text!.channels].reverse().map((channel, position) => ({ ...channel, position }))
+    }] };
+    vi.mocked(getServerDetail).mockResolvedValueOnce(managed(server)).mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(managed(reordered)).mockResolvedValueOnce(managed(final));
+    renderServerPages(`/servers/${server.id}`);
+
+    await screen.findByRole("heading", { name: "general", level: 1 });
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Đưa Text Channels lên" }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Đưa Text Channels xuống" }));
+    await screen.findByText("Đã lưu thay đổi. Chưa tải được danh sách kênh.");
+    expect(writeChannelLayout).toHaveBeenLastCalledWith("test-token", server.id, "/text", "PATCH", { position: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Tải lại danh sách" }));
+    await screen.findByText("Đã cập nhật danh sách kênh.");
+    expect(writeChannelLayout).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Đưa Voice Channels lên" }).disabled).toBe(true);
+    expect(screen.getByRole("heading", { name: "general", level: 1 })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Đưa game-chat lên" }));
+    await screen.findByText("Đã cập nhật danh sách kênh.");
+    expect(screen.getByRole("heading", { name: "general", level: 1 })).toBeTruthy();
+    expect(writeChannelLayout).toHaveBeenLastCalledWith("test-token", server.id, "/text/channels/game-chat", "PATCH", { position: 0 });
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Đưa game-chat lên" }).disabled).toBe(true);
+  });
+
+  it("shows an empty server and keeps a failed mutation recoverable", async () => {
+    vi.mocked(getServerDetail).mockResolvedValue(managed({ ...server, categories: [] }));
+    vi.mocked(writeChannelLayout).mockRejectedValue(new Error("Không thể lưu"));
+    renderServerPages(`/servers/${server.id}`);
+    await screen.findByText("Server chưa có kênh.");
+    expect(screen.getByText("Chưa có danh mục.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /tạo danh mục/i }));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.change(dialog.getByRole("textbox"), { target: { value: "Chủ đề" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Lưu" }));
+    expect((await dialog.findByRole("alert")).textContent).toBe("Không thể lưu");
+    expect(dialog.getByRole<HTMLButtonElement>("button", { name: "Lưu" }).disabled).toBe(false);
+    expect(getServerDetail).toHaveBeenCalledTimes(1);
+  });
 });

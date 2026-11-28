@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type {
   CreateChannelRecordInput,
   CreateServerRecordInput,
+  MemberServerDetail,
   ServerRepository,
   ServerTransactionRepository
 } from "./server.repository.js";
@@ -69,7 +70,7 @@ class RecordingRepository implements ServerRepository {
     return [];
   }
 
-  async findDetailForMember(): Promise<ServerDetail | null> {
+  async findDetailForMember(): Promise<MemberServerDetail | null> {
     return null;
   }
 }

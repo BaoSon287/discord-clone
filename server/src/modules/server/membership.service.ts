@@ -3,7 +3,8 @@ import type {
 } from "@discord-clone/shared";
 import { AppError } from "../../core/errors/app-error.js";
 import { generateInviteCode, isInviteCodeUniqueConstraintError, MAX_INVITE_CODE_ATTEMPTS } from "./invite-code.js";
-import type { LockedServer, MembershipRepository, MembershipTransaction } from "./membership.repository.js";
+import type { MembershipRepository, MembershipTransaction } from "./membership.repository.js";
+import type { LockedServer } from "./server-access.repository.js";
 
 type MemberIdentity = { userId: string; role: MembershipRole };
 const roleRank: Record<MembershipRole, number> = { ADMIN: 3, MODERATOR: 2, MEMBER: 1 };

@@ -1,10 +1,12 @@
-import type { ServerDetail, ServerSummary, ServerTemplate } from "@discord-clone/shared";
+import type { ServerSummary, ServerTemplate } from "@discord-clone/shared";
 import { PrismaPg } from "@prisma/adapter-pg";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../app.js";
 import { createAccessToken } from "../../core/security/jwt.js";
 import { PrismaClient } from "../../generated/prisma/client.js";
+import { ChannelRepository } from "./channel.repository.js";
+import { ChannelService } from "./channel.service.js";
 import { MembershipRepository } from "./membership.repository.js";
 import { MembershipService } from "./membership.service.js";
 import type {
@@ -162,7 +164,7 @@ describeWithPostgres("server PostgreSQL integration", () => {
         throw new Error("duplicate username should have failed");
       },
       listForUser: (userId: string): Promise<ServerSummary[]> => repository.listForUser(userId),
-      findDetailForMember: (serverId: string, userId: string): Promise<ServerDetail | null> =>
+      findDetailForMember: (serverId, userId) =>
         repository.findDetailForMember(serverId, userId)
     };
     const nonInviteFactory = vi.fn(() => "NotRetried01");
@@ -186,7 +188,7 @@ describeWithPostgres("server PostgreSQL integration", () => {
           createChannels: async () => { throw new Error("forced channel failure"); }
         })),
       listForUser: (userId: string): Promise<ServerSummary[]> => repository.listForUser(userId),
-      findDetailForMember: (serverId: string, userId: string): Promise<ServerDetail | null> =>
+      findDetailForMember: (serverId, userId) =>
         repository.findDetailForMember(serverId, userId)
     };
 
@@ -243,6 +245,188 @@ describeWithPostgres("server PostgreSQL integration", () => {
     expect(await prisma.serverMembership.count({ where: { serverId: created.id } })).toBe(0);
     expect(await prisma.category.count({ where: { serverId: created.id } })).toBe(0);
     expect(await prisma.channel.count({ where: { serverId: created.id } })).toBe(0);
+  });
+
+  describe("CHAN-3", () => {
+    let serverId: string;
+    let categoryId: string;
+    let channelRepository: ChannelRepository;
+    let channelService: ChannelService;
+    let app: ReturnType<typeof createApp>;
+    const auth = (id: string) => `Bearer ${createAccessToken(id)}`;
+    const resources = () => `/api/servers/${serverId}/categories`;
+    const channels = (id = categoryId) => `${resources()}/${id}/channels`;
+    const categoryOrder = () => prisma.category.findMany({ where: { serverId }, orderBy: [{ position: "asc" }, { id: "asc" }] });
+    const channelOrder = () => prisma.channel.findMany({ where: { serverId, categoryId }, orderBy: [{ position: "asc" }, { id: "asc" }] });
+
+    beforeAll(() => { vi.stubEnv("JWT_SECRET", "test-secret-that-is-only-used-by-vitest"); });
+    afterAll(() => { vi.unstubAllEnvs(); });
+    beforeEach(async () => {
+      const server = await new ServerService(repository).create(ownerId, { name: "Channel test", templateKey: "GAMING" });
+      serverId = server.id;
+      categoryId = server.categories[0]!.id;
+      channelRepository = new ChannelRepository(prisma);
+      channelService = new ChannelService(channelRepository);
+      app = createApp({ channelService, serverRepository: repository });
+    });
+
+    it("creates, renames, reorders and deletes categories and TEXT/VOICE channels with contiguous positions", async () => {
+      const agent = request(app);
+      const token = auth(ownerId);
+      const original = (await channelOrder())[0]!;
+      const added = await agent.post(resources()).set("Authorization", token).send({ name: "  Cộng đồng  " }).expect(201);
+      const newCategoryId = added.body.category.id as string;
+      expect(added.body.category).toEqual({ id: newCategoryId, name: "Cộng đồng", position: 2 });
+      await agent.patch(`${resources()}/${newCategoryId.toUpperCase()}`).set("Authorization", token)
+        .send({ name: "Cộng đồng mới", position: 0 }).expect(200, { category: { id: newCategoryId, name: "Cộng đồng mới", position: 0 } });
+      expect((await categoryOrder()).map(({ position }) => position)).toEqual([0, 1, 2]);
+      await agent.patch(`${resources()}/${categoryId}`).set("Authorization", token).send({ position: 3 }).expect(400);
+      await agent.delete(`${resources()}/${categoryId}`).set("Authorization", token).expect(409);
+      const voice = await agent.post(channels()).set("Authorization", token).send({ name: "general", type: "VOICE" }).expect(201);
+      const newChannelId = voice.body.channel.id as string;
+      expect(voice.body.channel).toEqual({ id: newChannelId, name: "general", type: "VOICE", position: 3 });
+      await agent.patch(`${channels()}/${newChannelId.toUpperCase()}`).set("Authorization", token)
+        .send({ name: "Phòng thoại", position: 0 }).expect(200, { channel: { id: newChannelId, name: "Phòng thoại", type: "VOICE", position: 0 } });
+      await agent.patch(`${channels()}/${newChannelId}`).set("Authorization", token).send({ position: 4 }).expect(400);
+      expect((await channelOrder()).map(({ position }) => position)).toEqual([0, 1, 2, 3]);
+      const text = await agent.post(channels(newCategoryId)).set("Authorization", token).send({ name: "A", type: "TEXT" }).expect(201);
+      expect(text.body.channel).toMatchObject({ type: "TEXT", position: 0 });
+      await agent.delete(`${channels(newCategoryId)}/${text.body.channel.id}`).set("Authorization", token).expect(200, { ok: true });
+      await agent.delete(`${channels()}/${newChannelId}`).set("Authorization", token).expect(200, { ok: true });
+      await agent.delete(`${resources()}/${newCategoryId}`).set("Authorization", token).expect(200, { ok: true });
+      expect((await categoryOrder()).map(({ position }) => position)).toEqual([0, 1]);
+      const remaining = await channelOrder();
+      expect(remaining.map(({ position }) => position)).toEqual([0, 1, 2]);
+      expect(remaining[0]).toEqual(original);
+    });
+
+    it("enforces current membership, fixed management roles and resource scoping", async () => {
+      const agent = request(app);
+      const otherToken = auth(otherUserId);
+      const serverPath = `/api/servers/${serverId}`;
+      const channelId = (await channelOrder())[0]!.id;
+      await agent.post(resources()).set("Authorization", otherToken).send({ name: "Denied" }).expect(404);
+      await agent.get(serverPath).set("Authorization", otherToken).expect(404);
+      const membership = await prisma.serverMembership.create({ data: { serverId, userId: otherUserId, role: "MEMBER" } });
+      for (const role of ["MEMBER", "MODERATOR"] as const) {
+        await prisma.serverMembership.update({ where: { id: membership.id }, data: { role } });
+        const detail = await agent.get(serverPath).set("Authorization", otherToken).expect(200);
+        expect(detail.body.viewer).toEqual({ canManageChannels: false });
+        expect(detail.body.server.categories[0].channels[0]).toMatchObject({ id: channelId });
+        await agent.post(resources()).set("Authorization", otherToken).send({ name: "Denied" }).expect(403);
+        await agent.patch(`${channels()}/${channelId}`).set("Authorization", otherToken).send({ name: "Denied" }).expect(403);
+        await agent.delete(`${channels()}/${channelId}`).set("Authorization", otherToken).expect(403);
+      }
+      await prisma.serverMembership.update({ where: { id: membership.id }, data: { role: "ADMIN" } });
+      const detail = await agent.get(serverPath).set("Authorization", otherToken).expect(200);
+      expect(detail.body.viewer).toEqual({ canManageChannels: true });
+      expect(detail.body.server).not.toHaveProperty("ownerId");
+      await agent.post(resources()).set("Authorization", otherToken).send({ name: "Admin category" }).expect(201);
+      const foreign = await new ServerService(repository).create(ownerId, { name: "Other server", templateKey: "GAMING" });
+      const foreignCategory = foreign.categories[0]!;
+      const sameServerOther = (await categoryOrder())[1]!.id;
+      await agent.patch(`${resources()}/${foreignCategory.id}`).set("Authorization", otherToken).send({ position: 0 }).expect(404);
+      await agent.post(channels(foreignCategory.id)).set("Authorization", otherToken).send({ name: "Denied", type: "TEXT" }).expect(404);
+      await agent.delete(`${channels(sameServerOther)}/${channelId}`).set("Authorization", otherToken).expect(404);
+      await agent.patch(`${channels()}/${foreignCategory.channels[0]!.id}`).set("Authorization", otherToken).send({ name: "Denied" }).expect(404);
+      expect((await channelOrder())[0]?.id).toBe(channelId);
+    });
+
+    it("rolls back all position updates if the final rename fails", async () => {
+      const before = await channelOrder();
+      const transaction = channelRepository.withTransaction.bind(channelRepository);
+      const failure = vi.spyOn(channelRepository, "withTransaction").mockImplementationOnce((operation) => transaction(async (tx) => {
+        const update = tx.updateChannel.bind(tx);
+        vi.spyOn(tx, "updateChannel").mockImplementation((...args) => {
+          if (args[3].name) throw new Error("forced channel rename failure");
+          return update(...args);
+        });
+        return operation(tx);
+      }));
+      try {
+        await expect(channelService.updateChannel(serverId, ownerId, categoryId, before[0]!.id, { position: 2, name: "New name" }))
+          .rejects.toThrow("forced channel rename failure");
+      } finally { failure.mockRestore(); }
+      expect(await channelOrder()).toEqual(before);
+    });
+
+    it("serializes concurrent reorders with the same server lock", async () => {
+      const [first, second, third] = await channelOrder();
+      const agent = request(app);
+      const token = auth(ownerId);
+      await Promise.all([
+        agent.patch(`${channels()}/${first!.id}`).set("Authorization", token).send({ position: 2 }).expect(200),
+        agent.patch(`${channels()}/${third!.id}`).set("Authorization", token).send({ position: 0 }).expect(200)
+      ]);
+      expect((await channelOrder()).map(({ id, position }) => [id, position]))
+        .toEqual([[third!.id, 0], [second!.id, 1], [first!.id, 2]]);
+    });
+
+    it("returns a retryable 503 without partial writes when PostgreSQL times out waiting for the server lock", async () => {
+      const before = await categoryOrder();
+      const category = before[0]!;
+      const path = `${resources()}/${category.id}`;
+      const token = auth(ownerId);
+      const update = { name: "Rename after lock", position: 1 };
+      const agent = request(app);
+
+      // Keep the lock until the response arrives so the contender must hit the PostgreSQL timeout.
+      await new MembershipRepository(prisma).withTransaction(async (holder) => {
+        expect(await holder.lockServer(serverId)).toBeDefined();
+        await agent.patch(path).set("Authorization", token).send(update).timeout(4_000).expect(503, {
+          code: "CHANNEL_LAYOUT_BUSY",
+          message: "Server đang được cập nhật. Vui lòng thử lại."
+        });
+      });
+      expect(await categoryOrder()).toEqual(before);
+
+      await agent.patch(path).set("Authorization", token).send(update).expect(200, {
+        category: { id: category.id, ...update }
+      });
+      expect((await categoryOrder()).map(({ id, position }) => [id, position])).toEqual([[before[1]!.id, 0], [category.id, 1]]);
+    });
+
+    it("preserves a successful channel create when it races a category delete", async () => {
+      const empty = await channelService.createCategory(serverId, ownerId, { name: "Empty" });
+      const agent = request(app);
+      const token = auth(ownerId);
+      const [created, deleted] = await Promise.all([
+        agent.post(channels(empty.id)).set("Authorization", token).send({ name: "Racing channel", type: "TEXT" }),
+        agent.delete(`${resources()}/${empty.id}`).set("Authorization", token)
+      ]);
+      expect([[201, 409], [404, 200]]).toContainEqual([created.status, deleted.status]);
+      const category = await prisma.category.findUnique({ where: { id: empty.id }, include: { channels: true } });
+      if (created.status === 201) {
+        expect(category?.channels).toMatchObject([{ id: created.body.channel.id, position: 0 }]);
+      } else {
+        expect(category).toBeNull();
+      }
+    });
+
+    it("denies a channel mutation when the actor loses membership while waiting for the lock", async () => {
+      const membership = await prisma.serverMembership.create({ data: { serverId, userId: otherUserId, role: "ADMIN" } });
+      let signalLock = () => {};
+      const reachedLock = new Promise<void>((resolve) => { signalLock = resolve; });
+      const transaction = channelRepository.withTransaction.bind(channelRepository);
+      vi.spyOn(channelRepository, "withTransaction").mockImplementationOnce((operation) => transaction(async (tx) => {
+        const lock = tx.lockServer.bind(tx);
+        vi.spyOn(tx, "lockServer").mockImplementationOnce((id) => { signalLock(); return lock(id); });
+        return operation(tx);
+      }));
+      let response: Promise<request.Response> | undefined;
+      await new MembershipRepository(prisma).withTransaction(async (tx) => {
+        await tx.lockServer(serverId);
+        response = request(app).post(resources()).set("Authorization", auth(otherUserId)).send({ name: "Revoked" })
+          .then((result) => result);
+        await Promise.race([
+          reachedLock,
+          response.then(() => { throw new Error("Expected the request to reach the server lock"); })
+        ]);
+        await tx.removeMember(membership.id);
+      });
+      expect((await response)?.status).toBe(404);
+      expect(await prisma.category.count({ where: { serverId, name: "Revoked" } })).toBe(0);
+    });
   });
 
   describe("MEM-2", () => {

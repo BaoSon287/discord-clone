@@ -2,11 +2,13 @@
 
 **Version:** 2.1 — Slice 1 baseline approved
 
-**Status:** SRV-1 merged into `main` in PR #65. MEM-2 is implemented on its feature branch and awaiting its commit and PR. Later-slice OPEN items remain under review.
+**Status:** SRV-1 and MEM-2 are merged into `main` in PRs #65 and #66. CHAN-3 is implemented on its feature branch and awaits its commit and PR. Later-slice OPEN items remain under review.
 
 **Verification (24/11/2026):** Slice 1 PostgreSQL migration VERIFIED on isolated test and local development. PostgreSQL integration PASS 7/7, SKIP 0. Browser walkthrough PASS for all six templates. Production migration has not been run.
 
 **Verification (28/11/2026):** MEM-2 PostgreSQL integration PASS 15/15, SKIP 0 on isolated `discord_clone_test`. The MEM-2 migration has been verified on that database. Production migration is pending.
+
+**CHAN-3 verification:** PostgreSQL integration passed 21/21 before the lock-timeout regression test and 22/22 after, with SKIP 0 in both runs. CHAN-3 uses the existing schema. No production deployment or migration was performed for this change.
 
 **Scope decision:** Complex engineering is concentrated in YouTube Watch Party synchronization and experiments; other Discord-like functions are implemented at a practical basic level.
 
@@ -76,10 +78,10 @@ Names such as `announcements`, `resources`, `media`, and `clips` are ordinary `T
 ### 2.3 Channels and permission
 
 - **FR-CHAN-01 [DECIDED MVP; Q110–Q124]** Category and Channel are separate concepts. A Server has ordered Categories; a Category has ordered Channels. Slice 1 Channel type is only `TEXT` or `VOICE`, and every seeded Channel must belong to a Category in the same Server.
-- **FR-CHAN-02 [LATER SLICE; Q13–Q15]** Channel creation, rename, delete, reordering, privacy, and management are not part of Slice 1; later backend authorization must prevent direct access to private Channels without `VIEW_CHANNEL`.
-- **FR-PERM-01 [PHASE_2 target; Q16–Q17, Q110–Q124]** The long-term role/overwrite model remains documented, but the MVP deliberately uses fixed membership roles and does not implement dynamic roles, permission bitfields, or advanced Category/Channel overwrites.
-- **FR-PERM-02 [PHASE_2 target]** Channel/Category synced permissions follow Category changes; unsynced children retain own overwrites (Q14, Q76). `MANAGE_CHANNELS` scopes management of its Category and children (Q18, Q78), subject to backend privilege validation.
-- **FR-PERM-03 [OPEN; Q77]** Move-to-another-Category behavior has inconsistent selections: option B said always sync; user explanation says prompt to sync or retain current permissions. **Do not implement without explicit confirmation**.
+- **FR-CHAN-02 [DECIDED CHAN-3]** Owner and ADMIN can create, rename, delete and reorder Categories and TEXT/VOICE Channels. MODERATOR and MEMBER can view and select Channels. Use Up/Down controls within the current sibling list. Channel type is set at creation. Deleting a nonempty Category returns `409`. The sidebar reloads after writes and preserves the selected Channel by ID if it still exists.
+- **FR-PERM-01 [DEFERRED; Q16–Q17, Q110–Q124]** Dynamic roles, permission bitfields and Category/Channel overwrites remain long-term targets. Private Channels and per-Channel `VIEW_CHANNEL` checks are deferred. CHAN-3 scopes reads to current Server members.
+- **FR-PERM-02 [DEFERRED]** Channel/Category synced permissions follow Category changes; unsynced children retain own overwrites (Q14, Q76). `MANAGE_CHANNELS` scopes management of its Category and children (Q18, Q78), subject to backend privilege validation.
+- **FR-PERM-03 [DEFERRED, decision OPEN; Q77]** Moving a Channel to another Category is deferred. Option B said always sync; the user explanation says prompt to sync or retain current permissions. The decision stays open until the owning slice.
 - **FR-PERM-04 [IMPLEMENTED MEM-2 REST]** The backend enforces the fixed Owner/ADMIN/MODERATOR/MEMBER hierarchy for the MEM-2 REST endpoints. System Admin moderation and permission checks for Socket.IO and LiveKit remain planned for their respective slices.
 
 ### 2.4 Messaging (minimal MVP + deferred target behavior)
@@ -167,8 +169,8 @@ These were chosen as desired behavior, **not mandatory MVP delivery** after the 
 
 1. **Slice 1 verification gate [VERIFIED]:** FK behavior and additive migration verified on dedicated PostgreSQL test and local development. Integration suite runs only on the dedicated test database.
 2. **Slice 1 [IMPLEMENTED, merged in PR #65]:** Create/list/detail Server → owner ADMIN membership → two Categories and static Channels → unique inviteCode with five attempts → wizard/sidebar/navigation.
-3. **Slice 2 [IMPLEMENTED, awaiting commit and PR]:** Owner invite management → authenticated join and approval → member list and leave → role-scoped kick/ban.
-4. **Slice 3:** Manage Category/Channel and basic private access without introducing dynamic permission machinery.
+3. **Slice 2 [IMPLEMENTED, merged in PR #66]:** Owner invite management → authenticated join and approval → member list and leave → role-scoped kick/ban.
+4. **Slice 3 [IMPLEMENTED on feature branch]:** Manage Categories and TEXT/VOICE Channels with fixed roles and a membership-scoped sidebar. Private Channels, inter-Category moves and advanced permissions are deferred.
 5. **Slice 4:** Durable TEXT messaging + Socket.IO delivery and retry/idempotency.
 6. **Slice 5:** Basic LiveKit voice/video with access control.
 7. **Slice 6:** Watch Party: authoritative state/revisions, join/reconnect, control modes, queue and telemetry.

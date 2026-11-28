@@ -1,32 +1,53 @@
-import type { ChannelDto, ServerDetail } from "@discord-clone/shared";
+import type { ServerDetailResponse } from "@discord-clone/shared";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
+import { ApiError } from "../../services/apiClient";
+import ChannelSidebar from "./ChannelSidebar";
 import { getServerDetail } from "./server.api";
 import { serverInitial } from "./server.ui";
 import ServerMembershipPanel from "./ServerMembershipPanel";
+
+type DetailResult = { id: string; token: string } & ({ detail: ServerDetailResponse; selectedId?: string } | { error: string });
+
+function selection(detail: ServerDetailResponse, preferredId?: string) {
+  const channels = detail.server.categories.flatMap((category) => category.channels);
+  return channels.find((channel) => channel.id === preferredId) ?? channels[0];
+}
 
 export default function ServerDetailPage() {
   const { serverId = "" } = useParams();
   const navigate = useNavigate();
   const token = sessionStorage.getItem("accessToken") ?? "";
-  const [server, setServer] = useState<ServerDetail | null>(null);
-  const [selectedChannel, setSelectedChannel] = useState<ChannelDto | null>(null);
-  const [error, setError] = useState("");
+  const [result, setResult] = useState<DetailResult>();
+  const current = result?.id === serverId && result.token === token ? result : undefined;
+  const ready = current && "detail" in current ? current : undefined;
+  const error = current && "error" in current ? current.error : "";
 
   useEffect(() => {
     let active = true;
     getServerDetail(token, serverId)
-      .then((response) => {
-        if (!active) return;
-        setError("");
-        setServer(response.server);
-        setSelectedChannel(response.server.categories.flatMap((category) => category.channels)[0] ?? null);
+      .then((detail) => {
+        if (active) setResult({ id: serverId, token, detail, selectedId: selection(detail)?.id });
       })
       .catch((detailError) => {
-        if (active) setError(detailError instanceof Error ? detailError.message : "Không thể tải server");
+        if (active) setResult({ id: serverId, token, error: detailError instanceof Error ? detailError.message : "Không thể tải server" });
       });
     return () => { active = false; };
   }, [serverId, token]);
+
+  async function reload() {
+    try {
+      const detail = await getServerDetail(token, serverId);
+      setResult((current) => current?.id === serverId && current.token === token && "detail" in current
+        ? { ...current, detail, selectedId: selection(detail, current.selectedId)?.id } : current);
+    } catch (failure) {
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 404)) {
+        setResult((current) => current?.id === serverId && current.token === token
+          ? { id: serverId, token, error: failure.message } : current);
+      }
+      throw failure;
+    }
+  }
 
   if (error) {
     return (
@@ -40,9 +61,13 @@ export default function ServerDetailPage() {
     );
   }
 
-  if (!server || server.id.toLowerCase() !== serverId.toLowerCase()) {
+  if (!ready || ready.detail.server.id.toLowerCase() !== serverId.toLowerCase()) {
     return <div className="flex min-h-screen items-center justify-center bg-[#313338] text-white">Đang tải server...</div>;
   }
+
+  const { detail, selectedId } = ready;
+  const { server } = detail;
+  const selectedChannel = selection(detail, selectedId);
 
   return (
     <div className="flex min-h-screen bg-[#313338] text-white">
@@ -56,41 +81,22 @@ export default function ServerDetailPage() {
         <button type="button" onClick={() => navigate("/app")} className="border-b border-[#1f2023] px-4 py-4 text-left font-bold shadow hover:bg-[#35373c]">
           {server.name}
         </button>
-        <div className="flex-1 overflow-y-auto px-2 py-4">
-          {server.categories.map((category) => (
-            <section key={category.id} className="mb-5">
-              <h2 className="px-2 text-xs font-bold uppercase tracking-wide text-[#949ba4]">{category.name}</h2>
-              <div className="mt-1 space-y-0.5">
-                {category.channels.map((channel) => (
-                  <button
-                    key={channel.id}
-                    type="button"
-                    onClick={() => setSelectedChannel(channel)}
-                    className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left ${
-                      selectedChannel?.id === channel.id
-                        ? "bg-[#404249] text-white"
-                        : "text-[#949ba4] hover:bg-[#35373c] hover:text-[#dbdee1]"
-                    }`}
-                  >
-                    <span className="text-xl" aria-hidden="true">{channel.type === "TEXT" ? "#" : "🔊"}</span>
-                    <span className="truncate font-medium">{channel.name}</span>
-                  </button>
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
+        <ChannelSidebar key={server.id} serverId={server.id} token={token} categories={server.categories}
+          canManage={detail.viewer?.canManageChannels === true} selectedId={selectedChannel?.id}
+          select={(selectedId) => setResult((current) => current?.id === serverId && current.token === token && "detail" in current
+            ? { ...current, selectedId } : current)}
+          reload={reload} />
       </aside>
 
       <main className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-[57px] items-center border-b border-[#26272d] px-5 shadow">
-          <span className="mr-2 text-2xl text-[#949ba4]">{selectedChannel?.type === "VOICE" ? "🔊" : "#"}</span>
+          {selectedChannel && <span className="mr-2 text-2xl text-[#949ba4]">{selectedChannel.type === "VOICE" ? "🔊" : "#"}</span>}
           <h1 className="font-bold">{selectedChannel?.name ?? "Server"}</h1>
         </header>
         <ServerMembershipPanel key={server.id} serverId={server.id} token={token}
           initialApproval={server.requiresApproval} onLeave={() => navigate("/app", { replace: true })} />
         <div className="flex flex-1 items-center justify-center p-8">
-          <div className="max-w-lg text-center">
+          {selectedChannel ? <div className="max-w-lg text-center">
             <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#2b2d31] text-4xl">
               {selectedChannel?.type === "VOICE" ? "🎙️" : "💬"}
             </div>
@@ -102,7 +108,7 @@ export default function ServerDetailPage() {
                 ? "Voice realtime sẽ được triển khai ở slice sau."
                 : "Nhắn tin sẽ được triển khai ở slice sau. Đây là giao diện placeholder của Slice 1."}
             </p>
-          </div>
+          </div> : <p className="text-[#b5bac1]">Server chưa có kênh.</p>}
         </div>
       </main>
     </div>

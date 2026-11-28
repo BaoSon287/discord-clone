@@ -27,11 +27,11 @@ export class ServerController {
 
   detail = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const server = await this.service.getDetail(
+      const detail = await this.service.getDetail(
         parseServerId(req.params.serverId),
         res.locals.userId as string
       );
-      res.json({ server });
+      res.json(detail);
     } catch (error) {
       next(error);
     }
