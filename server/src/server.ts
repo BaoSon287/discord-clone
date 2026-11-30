@@ -5,12 +5,34 @@ import { loadConfig } from "./core/config/env.js";
 import { MessageRepository } from "./modules/messages/message.repository.js";
 import { attachMessageSocket } from "./modules/messages/message.socket.js";
 import { RealtimeAccess } from "./modules/messages/realtime-access.js";
+import { configuredLiveKit } from "./modules/voice/livekit.adapter.js";
+import { VoiceRepository } from "./modules/voice/voice.repository.js";
+import { VoiceService } from "./modules/voice/voice.service.js";
 
 const config = loadConfig();
 const messages = new MessageRepository();
 const realtimeAccess = new RealtimeAccess();
-const http = createServer(createApp({ clientOrigin: config.clientOrigin, messages, realtimeAccess }));
+const liveKit = configuredLiveKit();
+const voice = liveKit && new VoiceService(new VoiceRepository(), liveKit);
+const http = createServer(createApp({ clientOrigin: config.clientOrigin, messages, realtimeAccess, voice }));
 attachMessageSocket(http, messages, realtimeAccess, config.clientOrigin);
+if (voice) {
+  const revokeChat = realtimeAccess.onRevoked;
+  const deleteChat = realtimeAccess.onChannelDeleted;
+  const reconcile = () => void voice.reconcile().catch(() => console.warn("Voice reconciliation will retry"));
+  realtimeAccess.onRevoked = (serverId, userId) => {
+    revokeChat?.(serverId, userId);
+    voice.notifyUser(userId);
+  };
+  realtimeAccess.onChannelDeleted = (channel) => {
+    deleteChat?.(channel);
+    reconcile();
+  };
+  reconcile();
+  const timer = setInterval(reconcile, 5_000);
+  timer.unref();
+  http.once("close", () => clearInterval(timer));
+}
 http.listen(config.port, () => {
   console.log(`Server running at http://localhost:${config.port}`);
 });

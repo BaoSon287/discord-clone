@@ -37,7 +37,7 @@ Stack đã chốt, không thay đổi nếu chưa có quyết định rõ ràng 
 - Shared contract: TypeScript + Zod trong workspace `shared/`.
 - Authentication hiện tại: bearer JWT HS256, `sub = user.id`, thời hạn 1 giờ; bcrypt cho password.
 - Realtime: Socket.IO cho TEXT chat trong CHAT-4, một backend instance.
-- Voice/Video dự kiến: LiveKit — chưa triển khai.
+- Voice/Video: LiveKit cho VOICE-5, một backend instance.
 - Watch Party/YouTube và Redis: mới ở trạng thái kế hoạch.
 - Testing: Vitest; Supertest cho HTTP backend. Playwright chỉ bổ sung khi có luồng E2E cần kiểm tra.
 
@@ -60,14 +60,14 @@ Repository là npm workspaces gồm `client`, `server`, `shared`. Dùng root scr
 - Test contract Auth/Server dùng repository in-memory. Ngày 24/11/2026, PostgreSQL integration SRV-1 trên database test riêng PASS 7/7, SKIP 0 và browser walkthrough PASS với cả sáu template. Component tests dùng Vitest và React Testing Library.
 - MEM-2 đã merge vào main qua PR #66. Invite dành cho Owner, join qua `/invite#<code>`, danh sách thành viên, leave, kick, ban và join approval dùng quyền REST theo membership hiện tại. PostgreSQL integration trên `discord_clone_test` PASS 15/15, SKIP 0. Migration MEM-2 đã xác minh trên test riêng, chưa deploy production.
 - CHAN-3 đã merge qua PR #67, gồm CRUD và sắp xếp Category/Channel theo quyền cố định.
-- CHAT-4 triển khai lịch sử TEXT, gửi qua Socket.IO, reconnect, idempotency và thu hồi quyền sau leave/kick/ban. Migration additive đã chạy trên test riêng, production chưa chạy. Nhánh đang chờ review, commit và PR.
+- CHAT-4 đã merge qua PR #68. Migration MEM-2 và CHAT-4 đã áp dụng trên PostgreSQL test riêng và development local. Production migration chưa thực hiện.
+- VOICE-5 có join/leave, microphone/camera và reconnect trong nhánh Slice 5. Xem điều kiện nghiệm thu LiveKit và migration tại tài liệu database và roadmap.
 
 ### Đang lên kế hoạch, chưa được xem là đã triển khai
 
 - Dynamic role, role assignment, unban, transfer ownership và advanced permission.
 - Message edit/delete, reactions, threads, attachments, direct message, presence và System Admin moderation.
 - Multi-instance Socket.IO và Redis.
-- LiveKit voice/video.
 - YouTube Watch Together.
 - Playwright E2E.
 

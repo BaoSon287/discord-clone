@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
-import { verifyAccessToken } from "../../core/security/jwt.js";
+import { verifyAccessTokenClaims } from "../../core/security/jwt.js";
 
 export function requireAuth(req: Request, res: Response, next: NextFunction): void {
   const authorization = req.headers.authorization;
@@ -9,7 +9,9 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
   }
 
   try {
-    res.locals.userId = verifyAccessToken(authorization.slice(7));
+    const { sub, exp } = verifyAccessTokenClaims(authorization.slice(7));
+    res.locals.userId = sub;
+    res.locals.authExpiresAt = exp === undefined ? undefined : exp * 1000;
     next();
   } catch {
     res.status(401).json({ message: "Token không hợp lệ hoặc đã hết hạn" });

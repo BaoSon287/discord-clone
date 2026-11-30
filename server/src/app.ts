@@ -20,6 +20,8 @@ import { ServerController } from "./modules/server/server.controller.js";
 import { PrismaServerRepository, type ServerRepository } from "./modules/server/server.repository.js";
 import { createServerRouter } from "./modules/server/server.routes.js";
 import { ServerService } from "./modules/server/server.service.js";
+import { VoiceController } from "./modules/voice/voice.controller.js";
+import type { VoiceService } from "./modules/voice/voice.service.js";
 
 export interface AppDependencies {
   authRepository?: AuthRepository;
@@ -29,6 +31,7 @@ export interface AppDependencies {
   clientOrigin?: string;
   messages?: MessageRepository;
   realtimeAccess?: RealtimeAccess;
+  voice?: VoiceService;
 }
 
 export function createApp(dependencies: AppDependencies = {}) {
@@ -41,11 +44,15 @@ export function createApp(dependencies: AppDependencies = {}) {
   const channels = new ChannelController(dependencies.channelService ?? new ChannelService(new ChannelRepository(), dependencies.realtimeAccess));
 
   app.use(cors({ origin: dependencies.clientOrigin ?? process.env.CLIENT_ORIGIN ?? "http://localhost:5173" }));
+  const voice = new VoiceController(dependencies.voice);
+  app.post("/api/livekit/webhook", express.raw({ type: "application/webhook+json", limit: "64kb" }), voice.webhook);
   app.use(express.json({ limit: "20kb" }));
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok", message: "Discord Clone API is running" });
   });
   app.use("/api/auth", createAuthRouter(authController));
+  app.post("/api/servers/:serverId/channels/:channelId/voice/session", requireAuth, voice.join);
+  app.delete("/api/voice/sessions/:sessionId", requireAuth, voice.leave);
   const messages = dependencies.messages ?? new MessageRepository();
   app.get("/api/servers/:serverId/channels/:channelId/messages", requireAuth, async (req, res) => {
     const channel = messageChannelSchema.safeParse(req.params);
