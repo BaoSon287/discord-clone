@@ -10,8 +10,9 @@
 - Backend Auth/Server được tổ chức theo modular monolith: route → controller → schema/service → repository → Prisma.
 - Shared workspace chứa DTO/Zod Auth và Server; HTTP/unit/API-client tests bảo vệ contract hiện tại.
 - Slice 2 thêm link mời cho Owner, join và duyệt đơn, danh sách thành viên, leave, kick và ban. Xem quy tắc quyền và migration additive trong tài liệu database và roadmap.
-- Slice 3 thêm CRUD và sắp xếp Category/Channel theo quyền cố định. Slice 4 thêm TEXT chat Socket.IO, lịch sử PostgreSQL, reconnect và thu hồi quyền realtime. Migration Slice 4 đã chạy trên PostgreSQL test riêng. Production migration còn chờ.
-- Role assignment, unban, transfer ownership, dynamic permission, edit/delete tin nhắn, voice/video và đồng bộ YouTube vẫn được hoãn.
+- Slice 3 thêm CRUD và sắp xếp Category/Channel theo quyền cố định. Slice 4 đã merge qua PR #68. Migration MEM-2 và CHAT-4 đã chạy trên PostgreSQL test riêng và development local.
+- Nhánh Slice 5 bổ sung thoại/video LiveKit cơ bản. Hai migration VOICE-5 còn chờ triển khai trên development và production.
+- Role assignment, unban, transfer ownership, dynamic permission, edit/delete tin nhắn và đồng bộ YouTube vẫn được hoãn.
 - Realtime có PostgreSQL và Socket.IO integration tests; Playwright E2E vẫn ở backlog. Kết quả kiểm kê cũ nằm tại [biên bản 13/11/2026](docs/testing/verification-2026-11-13.md).
 
 ## Công nghệ
@@ -23,7 +24,8 @@
 - Shared contract: TypeScript, Zod
 - Testing: Vitest, Supertest
 - Realtime TEXT chat: Socket.IO
-- Dự kiến: Redis, LiveKit, YouTube IFrame Player API
+- Voice/video: LiveKit
+- Dự kiến: Redis, YouTube IFrame Player API
 
 ## Tài liệu
 
@@ -36,7 +38,7 @@
 
 ## Yêu cầu môi trường
 
-- Node.js `20.19.x`, `22.12.x` hoặc `24+`
+- Node.js 24 LTS (`nvm install && nvm use` đọc `.nvmrc`)
 - npm
 - Docker với Docker Compose, hoặc một PostgreSQL instance riêng
 
@@ -59,7 +61,7 @@
 3. Cài dependency tại workspace root và sinh Prisma Client:
 
    ```bash
-   npm ci
+   npm ci --engine-strict
    npm --prefix server run prisma:generate
    ```
 
@@ -88,6 +90,20 @@
 
 Frontend mặc định ở `http://localhost:5173`, API ở `http://localhost:3000`; health endpoint là `GET /api/health`. Không có route health tại `/`.
 
+### LiveKit cho VOICE-5
+
+Sau khi đã áp dụng migration VOICE-5 vào database local được phê duyệt, đặt `LIVEKIT_URL=ws://127.0.0.1:7880`, một `LIVEKIT_API_KEY` ngẫu nhiên và `LIVEKIT_API_SECRET` dài ít nhất 32 ký tự trong `server/.env`. Khởi động LiveKit trước Express:
+
+```bash
+docker compose --env-file server/.env --profile voice up -d livekit
+```
+
+Khi nâng từ bản VOICE-5 đã dùng user UUID làm identity, dừng backend cũ trước khi migrate. Backend mới dọn các phiên cũ và người dùng vào lại để nhận identity riêng của phiên mới.
+
+Profile local publish các cổng media trên loopback và chuyển webhook về Express port 3000. Có thể dùng hai profile trình duyệt trên cùng máy. Khi chuyển sang Cloud, dùng project URL `wss://…livekit.cloud` và credentials của môi trường tương ứng, rồi cấu hình webhook LiveKit trỏ tới `/api/livekit/webhook` qua HTTPS với cùng signing key. Ba biến có thể để trống để chạy Auth, Server và Chat khi chưa có LiveKit.
+
+LiveKit self-host có thể ngắt kết nối đang hoạt động. Token đã phát vẫn có thể được dùng lại trong cửa sổ LiveKit cho phép, kể cả token SDK đã làm mới. Backend chặn cấp token mới khi mất quyền và quét để ngắt kết nối ngoài phiên ứng dụng. Xác minh riêng việc chặn token cũ trên LiveKit Cloud trước nghiệm thu.
+
 ## Xác minh không thay đổi dữ liệu
 
 ```bash
@@ -104,6 +120,8 @@ npm run test:integration --workspace server # cần TEST_DATABASE_URL trỏ đ�
 ```
 
 Test mặc định dùng repository in-memory và skip PostgreSQL suite khi thiếu `TEST_DATABASE_URL`; chúng không đọc, ghi hoặc reset database development. Chỉ chạy integration test khi target đã được xác minh là database test riêng và migration đã được deploy vào target đó.
+
+Root ghim `@prisma/config` ở cùng phiên bản Prisma CLI để npm workspaces áp dụng và kiểm tra được override `effect@3.22.1` (GHSA-7589-6fvf-x4pw). Có thể bỏ pin và override khi Prisma cập nhật dependency đã vá.
 
 ## Cấu trúc
 

@@ -8,6 +8,9 @@ import { getJwtSecret } from "../../core/config/env.js";
 import { MessageRepository } from "../messages/message.repository.js";
 import { attachMessageSocket } from "../messages/message.socket.js";
 import { RealtimeAccess } from "../messages/realtime-access.js";
+import type { VoiceProvider } from "../voice/livekit.adapter.js";
+import { VoiceRepository } from "../voice/voice.repository.js";
+import { VoiceService } from "../voice/voice.service.js";
 import type { ServerSummary, ServerTemplate } from "@discord-clone/shared";
 import { PrismaPg } from "@prisma/adapter-pg";
 import request from "supertest";
@@ -54,6 +57,7 @@ describeWithPostgres("server PostgreSQL integration", () => {
   });
 
   beforeEach(async () => {
+    await prisma.voiceSession.deleteMany();
     await prisma.message.deleteMany();
     await prisma.channel.deleteMany();
     await prisma.category.deleteMany();
@@ -700,6 +704,233 @@ describeWithPostgres("server PostgreSQL integration", () => {
       expect(await prisma.serverBan.count()).toBe(0);
       expect(await member(applicant)).toBeNull();
       expect(await prisma.serverJoinRequest.findUnique({ where: { id: pending.requestId } })).toMatchObject({ status: "PENDING" });
+    });
+  });
+
+  describe("VOICE-5 sessions", () => {
+    let service: VoiceService;
+    let provider: VoiceProvider;
+    let app: ReturnType<typeof createApp>;
+    let server: Awaited<ReturnType<ServerService["create"]>>;
+    let voiceChannelIds: string[];
+    let now: number;
+    let expiry: number;
+    const headers = (userId: string) => `Bearer ${createAccessToken(userId)}`;
+    const channel = (index = 0) => ({ serverId: server.id, channelId: voiceChannelIds[index]! });
+    const endpoint = (channelId: string, serverId = server.id) => `/api/servers/${serverId}/channels/${channelId}/voice/session`;
+    const session = () => prisma.voiceSession.findUnique({ where: { userId: otherUserId } });
+
+    beforeEach(async () => {
+      now = Date.now();
+      expiry = now + 3_600_000;
+      server = await new ServerService(repository, () => "VoiceTest001").create(ownerId, { templateKey: "GAMING", name: "Voice tests" });
+      voiceChannelIds = server.categories.flatMap((category) => category.channels.filter((item) => item.type === "VOICE").map(({ id }) => id));
+      await prisma.serverMembership.create({ data: { serverId: server.id, userId: otherUserId, role: "MEMBER" } });
+      provider = {
+        url: "ws://localhost:7880", issue: vi.fn(async () => "test-ticket"),
+        disconnect: vi.fn(async () => undefined), participant: vi.fn(async () => undefined),
+        rooms: vi.fn(async () => []), participants: vi.fn(async () => []),
+        verifyWebhook: vi.fn(async () => ({ event: "participant_left" }))
+      };
+      service = new VoiceService(new VoiceRepository(prisma), provider, () => now);
+      app = createApp({ voice: service });
+    });
+
+    it("scopes JWT, strict payload, membership, Server and VOICE type and disables token caching", async () => {
+      const url = endpoint(channel().channelId);
+      await request(app).post(url).expect(401);
+      const expired = jwt.sign({}, getJwtSecret(), { subject: otherUserId, expiresIn: -1 });
+      await request(app).post(url).set("Authorization", `Bearer ${expired}`).expect(401);
+      const authorization = headers(otherUserId);
+      await request(app).post(url).set("Authorization", authorization).send({ userId: ownerId }).expect(400);
+      await request(app).post(url).set("Authorization", authorization)
+        .send({ sessionId: randomUUID(), participantIdentity: `voice-session:${randomUUID()}` }).expect(400);
+      await request(app).post(endpoint(channel().channelId, randomUUID())).set("Authorization", authorization).expect(404);
+      await request(app).post(endpoint(server.categories[0]!.channels[0]!.id)).set("Authorization", authorization).expect(404);
+      const joined = await request(app).post(url).set("Authorization", authorization).send({}).expect(200)
+        .expect("Cache-Control", "private, no-store");
+      expect(joined.body).toMatchObject({ token: "test-ticket", sessionId: (await session())?.id });
+      expect(provider.issue).toHaveBeenCalledOnce();
+      const leave = `/api/voice/sessions/${joined.body.sessionId}`;
+      await request(app).delete(leave).set("Authorization", headers(ownerId)).expect(200);
+      expect(await session()).not.toBeNull();
+      await request(app).delete(leave).set("Authorization", authorization).expect(200);
+      await request(app).delete(leave).set("Authorization", authorization).expect(200);
+      expect(await session()).toBeNull();
+      await prisma.serverMembership.delete({ where: { serverId_userId: { serverId: server.id, userId: otherUserId } } });
+      await request(app).post(url).set("Authorization", authorization).expect(404);
+    });
+
+    it("serializes concurrent tabs, switch and stale leave; checks membership for resumed tickets", async () => {
+      const [a, b, c] = await Promise.all([
+        service.join(otherUserId, expiry, channel()),
+        service.join(otherUserId, expiry, channel()),
+        service.join(otherUserId, expiry, channel(1))
+      ]);
+      expect(new Set([a.sessionId, b.sessionId, c.sessionId]).size).toBe(3);
+      const identities = vi.mocked(provider.issue).mock.calls.map(([input]) => input.identity);
+      expect(new Set(identities).size).toBe(3);
+      expect(identities.every((id) => id.startsWith("voice-session:") && !id.includes(otherUserId))).toBe(true);
+      expect(await session()).toMatchObject({ id: c.sessionId, channelId: channel(1).channelId });
+      expect((await session())?.participantIdentity).toBe(identities[2]);
+      expect(await prisma.voiceSession.count()).toBe(1);
+      expect(provider.disconnect).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(provider.disconnect).mock.calls.map(([, identity]) => identity)).toEqual(identities.slice(0, 2));
+      await service.leave(otherUserId, a.sessionId);
+      await expect(service.join(otherUserId, expiry, channel(1), a.sessionId)).rejects.toMatchObject({ statusCode: 409 });
+      await expect(service.join(otherUserId, expiry, channel(1), c.sessionId)).resolves.toMatchObject({ sessionId: c.sessionId });
+      expect(provider.issue).toHaveBeenLastCalledWith(expect.objectContaining({ identity: identities[2] }));
+      await prisma.serverMembership.delete({ where: { serverId_userId: { serverId: server.id, userId: otherUserId } } });
+      await prisma.serverMembership.create({ data: { serverId: server.id, userId: otherUserId, role: "MEMBER" } });
+      await expect(service.join(otherUserId, expiry, channel(1), c.sessionId)).rejects.toMatchObject({ statusCode: 404 });
+      await service.reconcile();
+      expect(await session()).toBeNull();
+    });
+
+    it("does not hold the Server lock during removal and rechecks permission if ban wins the race", async () => {
+      await service.join(otherUserId, expiry, channel());
+      let release!: () => void;
+      const blocked = new Promise<void>((resolve) => { release = resolve; });
+      vi.mocked(provider.disconnect).mockReturnValueOnce(blocked);
+      const switched = service.join(otherUserId, expiry, channel(1)).catch((error: unknown) => error);
+      try {
+        await vi.waitFor(() => expect(provider.disconnect).toHaveBeenCalledOnce());
+        const membership = await prisma.serverMembership.findFirstOrThrow({ where: { userId: otherUserId } });
+        await request(app).post(`/api/servers/${server.id}/members/${membership.id}/ban`).timeout(1000)
+          .set("Authorization", headers(ownerId)).expect(200);
+      } finally {
+        release();
+      }
+      expect(await switched).toMatchObject({ statusCode: 404 });
+      expect(provider.issue).toHaveBeenCalledOnce();
+      expect(await session()).toBeNull();
+    });
+
+    it("passes the original signed webhook body and rejects the wrong content type", async () => {
+      const raw = '{ "event": "participant_left" }';
+      await request(app).post("/api/livekit/webhook").set("Content-Type", "application/json").send(raw).expect(415);
+      await request(app).post("/api/livekit/webhook").set("Content-Type", "application/webhook+json")
+        .set("Authorization", "fixture-signature").send(raw).expect(204);
+      expect(provider.verifyWebhook).toHaveBeenCalledExactlyOnceWith(raw, "fixture-signature");
+    });
+
+    it.each(["leave", "kick", "ban"] as const)("revokes voice after membership %s and refuses a new ticket", async (action) => {
+      const membership = await prisma.serverMembership.findFirstOrThrow({ where: { userId: otherUserId } });
+      const ticket = await service.join(otherUserId, expiry, channel());
+      const identity = (await session())!.participantIdentity;
+      if (action === "leave") {
+        await request(app).delete(`/api/servers/${server.id}/members/me`).set("Authorization", headers(otherUserId)).expect(200);
+      } else {
+        const path = `/api/servers/${server.id}/members/${membership.id}`;
+        const mutation = action === "kick" ? request(app).delete(path) : request(app).post(`${path}/ban`);
+        await mutation.set("Authorization", headers(ownerId)).expect(200);
+      }
+      await expect(service.join(otherUserId, expiry, channel(), ticket.sessionId)).rejects.toMatchObject({ statusCode: 404 });
+      await new VoiceService(new VoiceRepository(prisma), provider, () => now).reconcile();
+      expect(provider.disconnect).toHaveBeenCalledWith(expect.stringContaining(channel().channelId), identity);
+      expect(await session()).toBeNull();
+    });
+
+    it("keeps revocation durable across provider failures and channel deletion", async () => {
+      const first = await service.join(otherUserId, expiry, channel());
+      const target = (await session())!;
+      vi.mocked(provider.disconnect).mockRejectedValueOnce(new Error("provider unavailable"));
+      await expect(service.join(otherUserId, expiry, channel(1))).rejects.toMatchObject({ statusCode: 503 });
+      expect(await session()).toMatchObject({ id: first.sessionId, revokedAt: expect.any(Date) });
+      expect(provider.issue).toHaveBeenCalledOnce();
+      await expect(service.join(otherUserId, expiry, channel(), first.sessionId)).rejects.toMatchObject({ statusCode: 409 });
+      await prisma.channel.delete({ where: { id: channel().channelId } });
+      expect(await session()).toMatchObject({ id: first.sessionId, channelId: null, roomName: expect.stringContaining(channel().channelId) });
+      await new VoiceService(new VoiceRepository(prisma), provider, () => now).reconcile();
+      expect(vi.mocked(provider.disconnect).mock.calls).toEqual([
+        [target.roomName, target.participantIdentity], [target.roomName, target.participantIdentity]
+      ]);
+      expect(await session()).toBeNull();
+    });
+
+    it.each([false, true])("cleans only the old identity when a new same-room session appears mid-lookup (timeout=%s)", async (timeout) => {
+      const old = await service.join(otherUserId, expiry, channel());
+      const previous = (await session())!;
+      await service.leave(otherUserId, old.sessionId);
+      // A former self-host participant can still be visible after the app row was retired.
+      const participants = new Map([[previous.participantIdentity, { identity: previous.participantIdentity, active: true }]]);
+      let lookupObserved!: () => void;
+      let releaseLookup!: () => void;
+      const seen = new Promise<void>((resolve) => { lookupObserved = resolve; });
+      const gate = new Promise<void>((resolve) => { releaseLookup = resolve; });
+      vi.mocked(provider.rooms).mockResolvedValue([previous.roomName]);
+      vi.mocked(provider.participants).mockImplementation(async () => [...participants.values()]);
+      vi.mocked(provider.participant).mockImplementation(async (_room, identity) => participants.get(identity));
+      vi.mocked(provider.participant).mockImplementationOnce(async (_room, identity) => {
+        const observed = participants.get(identity);
+        lookupObserved();
+        await gate;
+        return observed;
+      });
+      vi.mocked(provider.disconnect).mockClear();
+      vi.mocked(provider.disconnect).mockImplementation(async (_room, identity) => { participants.delete(identity); });
+      if (timeout) vi.mocked(provider.disconnect).mockRejectedValueOnce(new Error("LiveKit timeout"));
+
+      const pendingCleanup = service.reconcile();
+      await seen;
+      let newer: Awaited<ReturnType<VoiceService["join"]>>;
+      let current: NonNullable<Awaited<ReturnType<typeof session>>>;
+      try {
+        expect(provider.participant).toHaveBeenCalledExactlyOnceWith(previous.roomName, previous.participantIdentity);
+        newer = await service.join(otherUserId, expiry, channel());
+        current = (await session())!;
+        expect(current.participantIdentity).not.toBe(previous.participantIdentity);
+        participants.set(current.participantIdentity, { identity: current.participantIdentity, active: true });
+      } finally {
+        releaseLookup();
+      }
+      await pendingCleanup;
+      expect(participants.has(previous.participantIdentity)).toBe(timeout);
+      expect(participants.has(current.participantIdentity)).toBe(true);
+
+      const restarted = new VoiceService(new VoiceRepository(prisma), provider, () => now);
+      await restarted.reconcile();
+      expect(vi.mocked(provider.disconnect).mock.calls).toEqual(Array.from({ length: timeout ? 2 : 1 }, () =>
+        [previous.roomName, previous.participantIdentity]));
+      expect([...participants.keys()]).toEqual([current.participantIdentity]);
+      expect(await session()).toMatchObject({ id: newer.sessionId, participantIdentity: current.participantIdentity, revokedAt: null });
+      expect(await prisma.voiceSession.count()).toBe(1);
+
+      vi.mocked(provider.verifyWebhook).mockResolvedValue({
+        event: "participant_left", room: previous.roomName, identity: previous.participantIdentity
+      });
+      await restarted.webhook("old participant left", "verified");
+      await vi.waitFor(() => expect(provider.participant).toHaveBeenLastCalledWith(previous.roomName, previous.participantIdentity));
+      expect(provider.disconnect).toHaveBeenCalledTimes(timeout ? 2 : 1);
+      expect((await session())?.id).toBe(newer.sessionId);
+    });
+
+    it("retains a disconnected application lease for 30 seconds, ignores stale webhook state and enforces login expiry", async () => {
+      await service.join(otherUserId, expiry, channel());
+      const latest = await service.join(otherUserId, expiry, channel());
+      const row = (await session())!;
+      const active = { identity: row.participantIdentity, active: true };
+      vi.mocked(provider.participant).mockResolvedValue(active);
+      vi.mocked(provider.verifyWebhook).mockResolvedValue({ event: "participant_left", room: row.roomName, identity: row.participantIdentity });
+      await service.webhook("participant left before reconnect", "verified");
+      await service.reconcile();
+      expect(await session()).toMatchObject({ id: latest.sessionId, connectedAt: expect.any(Date), reconnectUntil: null });
+      vi.mocked(provider.participant).mockResolvedValue(undefined);
+      now += 20_000;
+      await service.reconcile();
+      expect((await session())?.reconnectUntil?.getTime()).toBe(now + 10_000);
+      vi.mocked(provider.participant).mockResolvedValue(active);
+      now += 5_000;
+      await service.reconcile();
+      expect((await session())?.reconnectUntil).toBeNull();
+      vi.mocked(provider.participant).mockResolvedValue(undefined);
+      now += 30_000;
+      await service.reconcile();
+      expect(await session()).toBeNull();
+      await service.join(otherUserId, now + 5000, channel());
+      now += 5000;
+      await service.reconcile();
+      expect(await session()).toBeNull();
     });
   });
 

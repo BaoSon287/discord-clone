@@ -2,7 +2,7 @@
 
 **Version:** 1.1 — Slice 1 plan finalized
 
-**Status:** SRV-1, MEM-2 and CHAN-3 are merged into `main` in PRs #65–#67. CHAT-4 is implemented on its feature branch and awaits review, commit and PR. The CHAT-4 migration has not been deployed to production.
+**Status:** SRV-1 through CHAT-4 are merged into `main` in PRs #65–#68. CHAT-4 migration is applied to dedicated test and local development. VOICE-5 is on its feature branch. Production migration is pending.
 
 **Requirements baseline:** `docs/requirements.md` (SRS v2.1)
 
@@ -30,7 +30,7 @@
 | Database | PostgreSQL + Prisma | Keep provider and existing migrations |
 | CI | Backend, frontend and security checks reported SUCCESS after PR #64 | Verify on current `main` |
 | Agent guidance | Root `AGENTS.md`, architecture documentation | Link approved SRS/roadmap when docs are committed |
-| Core Discord features | SRV-1 through CHAN-3 are merged. CHAT-4 implements TEXT messaging with Socket.IO. LiveKit and Watch Party remain planned. | Review CHAT-4 before VOICE-5 |
+| Core Discord features | SRV-1 through CHAT-4 are merged. VOICE-5 is on its feature branch. Watch Party is planned. | Verify VOICE-5 before WATCH-6 |
 
 ### Preparation gate — DOC-0: Review persistence safety
 
@@ -90,7 +90,7 @@
 - Member joins, sees their membership, leaves; kick vs ban enforced; no role restoration on rejoin.
 - Optional approval flag: applicant enters `PENDING`, sees only server name/image and application status until approved.
 - Enforce the fixed ADMIN/MODERATOR/MEMBER policy; new regular members receive MEMBER and owner authority remains separate from ADMIN.
-- Apply membership and ban checks to REST. Basic Socket.IO membership authorization is implemented in CHAT-4. System Admin moderation, dynamic permissions and LiveKit checks remain planned.
+- Apply membership and ban checks to REST. CHAT-4 uses these checks for Socket.IO and VOICE-5 uses them for LiveKit tickets. System Admin moderation and dynamic permissions remain planned.
 
 **Acceptance**
 - Join by server ID, an invalid or revoked invite, or a banned account all fail. Preview alone creates neither membership nor a join request.
@@ -124,7 +124,7 @@
 
 ### Slice 4 — CHAT-4: Persistent real-time text messaging
 
-**Status:** implemented on the feature branch, pending review, commit and PR. The migration was applied on the isolated PostgreSQL test database.
+**Status:** merged in PR #68. The migration was applied on isolated PostgreSQL test and local development.
 
 **User outcome:** two authorized members exchange messages in the same TEXT channel and see history after refreshing.
 
@@ -146,13 +146,17 @@
 
 ### Slice 5 — VOICE-5: Basic LiveKit voice/video
 
+**Status:** code on `feature/voice-video-slice-5`. The additive migration was verified on isolated PostgreSQL test. LiveKit Cloud acceptance is pending.
+
+**Verification (30/11/2026):** PostgreSQL/Socket.IO suite PASS 47/47 with no skips. The regression suite holds an old participant lookup open while a new session joins the same room and verifies the target of removal after timeout and retry. Four Chrome sessions joined one local LiveKit room using fake media devices. The walkthrough observed incoming audio RTP, remote video, signaling reconnect, active sessions surviving an Express restart, room and tab switches, and removal on leave, kick, ban and channel deletion.
+
 **User outcome:** 4–6 authorized people can join a VOICE channel, hear each other and optionally enable camera.
 
 **In scope**
 - Check `CONNECT` before issuing short-lived LiveKit token; join/leave; participant list; mic/camera toggle.
 - Mic on unless remembered self-mute, camera off by default; preserve distinct self/server mute and deafen semantics as relevant.
 - User is in only one voice channel at a time. Switching abandons old channel; failure in new channel does not auto-return.
-- Reconnect/presence state with selected 30-second grace; no recording.
+- Reconnect with a 30-second application grace period. LiveKit reports connected participants.
 
 **Acceptance**
 - Authorized test accounts connect; unauthorized, banned, kicked members cannot join or retain unauthorized participation.
@@ -269,4 +273,4 @@ The implementation followed this order: contract → persistence → template/do
 
 **Definition of research done:** the synchronization mechanism has reproducible tests under selected network disturbances; telemetry and analysis are documented and provide measured evidence, including API limitations.
 
-**Next actionable work:** review CHAT-4 diffs and tests. Run the PostgreSQL integration suite only on verified `discord_clone_test`. Production migration requires separate approval.
+**Next actionable work:** verify VOICE-5 on a configured LiveKit Cloud project, including rejection of old tickets after removal. Run the PostgreSQL integration suite only on verified `discord_clone_test`.

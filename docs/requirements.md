@@ -2,7 +2,7 @@
 
 **Version:** 2.1 — Slice 1 baseline approved
 
-**Status:** SRV-1, MEM-2 and CHAN-3 are merged into `main` in PRs #65–#67. CHAT-4 is implemented on its feature branch and awaits review, commit and PR. Later-slice OPEN items remain under review.
+**Status:** SRV-1 through CHAT-4 are merged into `main` in PRs #65–#68. MEM-2 and CHAT-4 migrations are applied on local development and the dedicated test database. VOICE-5 is on its feature branch.
 
 **Verification (24/11/2026):** Slice 1 PostgreSQL migration VERIFIED on isolated test and local development. PostgreSQL integration PASS 7/7, SKIP 0. Browser walkthrough PASS for all six templates. Production migration has not been run.
 
@@ -82,7 +82,7 @@ Names such as `announcements`, `resources`, `media`, and `clips` are ordinary `T
 - **FR-PERM-01 [DEFERRED; Q16–Q17, Q110–Q124]** Dynamic roles, permission bitfields and Category/Channel overwrites remain long-term targets. Private Channels and per-Channel `VIEW_CHANNEL` checks are deferred. CHAN-3 scopes reads to current Server members.
 - **FR-PERM-02 [DEFERRED]** Channel/Category synced permissions follow Category changes; unsynced children retain own overwrites (Q14, Q76). `MANAGE_CHANNELS` scopes management of its Category and children (Q18, Q78), subject to backend privilege validation.
 - **FR-PERM-03 [DEFERRED, decision OPEN; Q77]** Moving a Channel to another Category is deferred. Option B said always sync; the user explanation says prompt to sync or retain current permissions. The decision stays open until the owning slice.
-- **FR-PERM-04 [IMPLEMENTED MEM-2 REST]** The backend enforces the fixed Owner/ADMIN/MODERATOR/MEMBER hierarchy for the MEM-2 REST endpoints. CHAT-4 checks current membership for realtime chat. System Admin moderation, dynamic permissions and LiveKit authorization remain planned.
+- **FR-PERM-04 [IMPLEMENTED MEM-2 REST]** The backend enforces the fixed Owner/ADMIN/MODERATOR/MEMBER hierarchy for the MEM-2 REST endpoints. CHAT-4 and VOICE-5 check current membership for chat and voice respectively. System Admin moderation and dynamic permissions remain planned.
 
 ### 2.4 Messaging (minimal MVP + deferred target behavior)
 
@@ -96,7 +96,7 @@ Names such as `announcements`, `resources`, `media`, and `clips` are ordinary `T
 
 - **FR-VOICE-01 [DECIDED]** Click eligible VOICE channel to join, one channel at a time; switching immediately leaves old channel, and connection failure to new one does not auto-return to old (Q33, Q36, Q96).
 - **FR-VOICE-02 [DECIDED]** Microphone initially on unless remembered self mute; camera off until explicitly turned on. SelfMute/ServerMute/SelfDeaf/ServerDeaf stored distinctly; deafen implies mute, and un-server-mute must not override self-mute (Q34, Q37, Q97).
-- **FR-VOICE-03 [DECIDED]** Reconnect automatically on transient network outage, retain voice presence for up to 30s; after timeout remove voice state (Q40, Q95). Backend validates `CONNECT` before issuing LiveKit token, denies users removed/banned after entry.
+- **FR-VOICE-03 [DECIDED]** Reconnect automatically on transient network outage and retain the application session for up to 30s (Q40, Q95). LiveKit reports actual participant and media state. Backend validates `CONNECT` from current membership and ban state before issuing a ticket. Leave, kick, ban and channel deletion trigger provider disconnection. Self-host can still accept a cached LiveKit credential during its remaining validity.
 - **FR-VOICE-04 [MVP proposal]** Join, leave, mic on/off, camera on/off, participant list and basic connection status are sufficient for first usable room. Recording calls is out of scope (Q42).
 - **FR-VOICE-05 [PHASE_2 target]** Multiple concurrent screen-shares with `STREAM` permission, max four streams in the target MVP design but deferred by latest scope decision unless needed for demonstration; advanced controls, volume 0–200%, device selection, noise suppression/PTT, moderator move/mute/deafen and elaborate Grid/Focus/Spotlight/Fullscreen (Q35, Q37–Q39, Q41, Q98–Q99). Keep channel user-limit config 0–99 as target, while research load remains 4–6.
 
@@ -145,7 +145,7 @@ These were chosen as desired behavior, **not mandatory MVP delivery** after the 
 - `AC-01`: Guest cannot create a Server. The authenticated JWT subject becomes owner without accepting an owner ID from the request. Transaction failure leaves no partial Server, membership, Category, or Channel.
 - `AC-01A`: Every created template matches the approved seed names/types/positions, and PostgreSQL prevents a Channel from referencing a Category in another Server.
 - `AC-02`: User lists only joined servers. Joining requires confirmation after opening a valid invitation link in the UI. The API rejects join by server ID and invalid or revoked codes. Pending application grants no channel access.
-- `AC-03`: MEM-2 enforces role-based REST authorization and revokes REST access after a ban. CHAT-4 revokes subscribed Socket.IO tabs after leave, kick or ban. LiveKit room checks are deferred to the voice slice.
+- `AC-03`: MEM-2 enforces role-based REST authorization. CHAT-4 revokes subscribed Socket.IO tabs after leave, kick or ban. VOICE-5 also removes affected LiveKit participants and requires current membership before issuing new tickets.
 - `AC-04`: Chat message persists before broadcast. Retry is idempotent, reconnect recovers missing sequences and channels with history cannot be hard-deleted. Edit/delete permissions are deferred.
 - `AC-05`: Voice join requires CONNECT; reconnect behavior respects 30-second policy; previous room left on channel switch.
 - `AC-06`: Watch Party late join/reconnect obtains latest revision, synchronizes to expected position and rejects stale room control events.
@@ -171,7 +171,7 @@ These were chosen as desired behavior, **not mandatory MVP delivery** after the 
 2. **Slice 1 [IMPLEMENTED, merged in PR #65]:** Create/list/detail Server → owner ADMIN membership → two Categories and static Channels → unique inviteCode with five attempts → wizard/sidebar/navigation.
 3. **Slice 2 [IMPLEMENTED, merged in PR #66]:** Owner invite management → authenticated join and approval → member list and leave → role-scoped kick/ban.
 4. **Slice 3 [MERGED]:** Manage Categories and TEXT/VOICE Channels with fixed roles and a membership-scoped sidebar. Private Channels, inter-Category moves and advanced permissions are deferred.
-5. **Slice 4 [IMPLEMENTED on feature branch]:** Durable TEXT messaging, Socket.IO delivery, reconnect catch-up and idempotent send. The additive migration has been applied to the dedicated test database and has not been deployed to production.
+5. **Slice 4 [MERGED in PR #68]:** Durable TEXT messaging, Socket.IO delivery, reconnect catch-up and idempotent send. The additive migration is applied to dedicated test and local development. Production migration is pending.
 6. **Slice 5:** Basic LiveKit voice/video with access control.
 7. **Slice 6:** Watch Party: authoritative state/revisions, join/reconnect, control modes, queue and telemetry.
 8. **Research and Phase 2:** run experiments, document measured results, then consider deferred Discord-style features.

@@ -1,6 +1,6 @@
 # Kiến trúc hệ thống: hiện tại và dự kiến
 
-**Trạng thái:** SRV-1 đến CHAN-3 đã merge vào `main` qua PR #65–#67. CHAT-4 đã triển khai trên nhánh feature, đang chờ review, commit và PR. Migration CHAT-4 đã áp dụng trên PostgreSQL test riêng và chưa áp dụng trên production.
+**Trạng thái:** SRV-1 đến CHAT-4 đã merge vào `main` qua PR #65–#68. Migration MEM-2 và CHAT-4 đã áp dụng trên PostgreSQL test riêng và development local. VOICE-5 đang ở nhánh feature, chờ nghiệm thu Cloud.
 
 ## 1. Phần đã có trong mã nguồn
 
@@ -31,7 +31,7 @@ flowchart LR
 | điều hướng | path khác | chuyển về `/` | SOURCE-VERIFIED |
 
 - Đăng nhập lưu `accessToken` trong `sessionStorage`. `ProtectedRoute` gọi `/api/auth/me` trước khi render route bảo vệ. Logout xoá token và mã mời tạm của tab. Luồng login từ invite chỉ quay lại route nội bộ `/invite`.
-- UI có server list, wizard tạo Server ba bước, server bar, Channel sidebar và chat trong ServerDetailPage cho TEXT Channel. Realtime voice/video và YouTube vẫn ở trạng thái kế hoạch.
+- UI có server list, wizard tạo Server ba bước, server bar, Channel sidebar, chat cho TEXT Channel và LiveKit cho VOICE Channel trên nhánh VOICE-5. YouTube ở trạng thái kế hoạch.
 - Component test dùng Vitest và React Testing Library cho wizard, chuyển trang sau khi tạo, trạng thái danh sách và thứ tự Category/Channel.
 
 ### Backend
@@ -135,14 +135,18 @@ flowchart LR
 | Server, owner membership, Category/Channel seed | Issues #3–#11 | IMPLEMENTED; PostgreSQL test/development runtime VERIFIED 24/11/2026 |
 | Invite, join và member lifecycle | #12–#17 | MERGED vào main qua PR #66, dùng fixed MembershipRole |
 | Dynamic permission, role assignment, unban, transfer ownership | #12–#17 | PLANNED ngoài MEM-2 |
-| Socket.IO và TEXT chat | #18–#27 | IMPLEMENTED CHAT-4 trên nhánh feature, single instance |
+| Socket.IO và TEXT chat | PR #68 | MERGED, single instance |
 | Presence, DM và message editing | #18–#27 | DEFERRED |
-| LiveKit voice/video | #28–#36 | PLANNED; chưa có dependency LiveKit |
+| LiveKit voice/video | VOICE-5 | Có source trên nhánh feature, chờ nghiệm thu Cloud |
 | YouTube Watch Together | #37–#45 | PLANNED; chưa có IFrame integration/protocol |
 | Redis | hướng thiết kế trong #38 | PLANNED; chưa có dependency/config |
 | Đánh giá NCKH | #46–#52 | PLANNED; mới có phương pháp và mẫu dữ liệu |
 
 ## 4. Giới hạn và rủi ro đã biết
+
+Express VOICE-5 cấp ticket LiveKit cho một phòng từ cặp Server/Channel UUID. Hai route bearer JWT là `POST /api/servers/:serverId/channels/:channelId/voice/session` và `DELETE /api/voice/sessions/:sessionId`. `POST /api/livekit/webhook` kiểm tra chữ ký trên raw body. Webhook kích hoạt đối chiếu identity với dữ liệu phiên và RoomService. Mỗi user có một phiên logic và mỗi phiên có một LiveKit identity ngẫu nhiên riêng. Reconnect dùng lại identity của phiên hiện hành. Tab được backend xử lý sau thay phiên trước. SDK LiveKit vận chuyển media và cung cấp danh sách participant trong phòng.
+
+Backend cấp ticket ban đầu tối đa 60 giây và kiểm tra hạn JWT ứng dụng khi cấp lại. Hết hạn JWT hoặc mất membership làm phiên bị thu hồi khi reconciliation chạy. Cloud dùng cutoff thu hồi tường minh. Self-host có cửa sổ tái vào bằng token đã phát. Sau lỗi RoomService, backend giữ trạng thái chờ thu hồi trong PostgreSQL và thử lại. Watch Party sẽ có state và events riêng trên Socket.IO.
 
 - Browser walkthrough local ngày 24/11/2026 PASS với cả sáu template, sidebar, chuyển server và membership scope. Chưa có Playwright E2E.
 - Frontend lưu bearer token trong JavaScript storage, nên hậu quả XSS có thể gồm đánh cắp token; chưa có CSP và cơ chế thu hồi.

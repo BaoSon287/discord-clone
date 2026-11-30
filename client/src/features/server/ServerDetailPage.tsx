@@ -1,5 +1,5 @@
 import type { ServerDetailResponse } from "@discord-clone/shared";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ApiError } from "../../services/apiClient";
 import ChannelChat from "./ChannelChat";
@@ -8,11 +8,13 @@ import { getServerDetail } from "./server.api";
 import { serverInitial } from "./server.ui";
 import ServerMembershipPanel from "./ServerMembershipPanel";
 
+const VoiceChannelPanel = lazy(() => import("../voice/VoiceChannelPanel"));
+
 type DetailResult = { id: string; token: string } & ({ detail: ServerDetailResponse; selectedId?: string } | { error: string });
 
 function selection(detail: ServerDetailResponse, preferredId?: string) {
   const channels = detail.server.categories.flatMap((category) => category.channels);
-  return channels.find((channel) => channel.id === preferredId) ?? channels[0];
+  return channels.find((channel) => channel.id === preferredId) ?? channels.find((channel) => channel.type === "TEXT");
 }
 
 export default function ServerDetailPage() {
@@ -98,12 +100,13 @@ export default function ServerDetailPage() {
           initialApproval={server.requiresApproval} onLeave={() => navigate("/app", { replace: true })} />
         {selectedChannel?.type === "TEXT" ? (
           <ChannelChat key={`${server.id}:${selectedChannel.id}`} serverId={server.id} channelId={selectedChannel.id} token={token} />
+        ) : selectedChannel ? (
+          <Suspense fallback={<p role="status" className="p-5">Đang tải kênh thoại…</p>}>
+            <VoiceChannelPanel key={`${server.id}:${selectedChannel.id}`} serverId={server.id} channelId={selectedChannel.id} token={token} />
+          </Suspense>
         ) : <div className="flex flex-1 items-center justify-center p-8">
-          {selectedChannel ? <div className="max-w-lg text-center">
-            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#2b2d31] text-4xl">🎙️</div>
-            <h2 className="mt-5 text-2xl font-bold">Kênh thoại đã sẵn sàng</h2>
-            <p className="mt-2 text-[#b5bac1]">Voice realtime sẽ được triển khai ở slice sau.</p>
-          </div> : <p className="text-[#b5bac1]">Server chưa có kênh.</p>}
+          <p className="text-[#b5bac1]">{server.categories.some((category) => category.channels.length > 0)
+            ? "Chọn một kênh để bắt đầu." : "Server chưa có kênh."}</p>
         </div>}
       </main>
     </div>

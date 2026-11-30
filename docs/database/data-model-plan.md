@@ -2,9 +2,9 @@
 
 **Nguồn thiết kế database chính:** file này là nguồn duy nhất cho schema hiện tại và thay đổi đã duyệt.
 
-**Đối chiếu source:** `server/prisma/schema.prisma`, migration init, `20261124090000_add_server_management`, `20261127150000_add_invitation_membership` và `20261128140000_add_text_messages`.
+**Đối chiếu source:** `server/prisma/schema.prisma` và các migration trong `server/prisma/migrations`, gồm hai migration VOICE-5 `20261130150000_add_voice_sessions` và `20261130160000_scope_voice_participant_identity`.
 
-**Trạng thái:** SRV-1, MEM-2 và CHAN-3 đã merge vào `main` qua PR #65–#67. CHAT-4 đã triển khai trên nhánh feature, đang chờ review, commit và PR. Migration CHAT-4 đã áp dụng trên PostgreSQL test riêng. Development và production chưa chạy migration này.
+**Trạng thái:** SRV-1 đến CHAT-4 đã merge vào `main` qua PR #65–#68. MEM-2 và CHAT-4 đã áp dụng trên PostgreSQL test riêng và development local. Migration VOICE-5 đã áp dụng trên PostgreSQL test riêng. Development còn ở 4 migration.
 
 **Xác minh:** Ngày 24/11/2026, SRV-1 đã xác minh migration trên test riêng và development local, integration PASS 7/7, SKIP 0 và browser walkthrough PASS với cả sáu template. Ngày 28/11/2026, MEM-2 đã xác minh migration trên `discord_clone_test`, integration PASS 15/15, SKIP 0.
 
@@ -75,6 +75,7 @@ Ngoài Slice 1: join/approval/kick/ban, upload ảnh, edit/delete/soft-delete Se
 | `ServerJoinRequest` | IMPLEMENTED; TEST DB VERIFIED | UUID id, serverId, userId, status, createdAt, decidedAt | Một đơn `PENDING` trên mỗi cặp server/user |
 | `ServerBan` | IMPLEMENTED; TEST DB VERIFIED | serverId, userId, createdAt | Khóa chính theo cặp server/user |
 | `Message` | IMPLEMENTED CHAT-4 | UUID id, channelId, authorId, clientMessageId, body, BigInt sequence, createdAt | Unique sequence theo kênh, unique nonce theo kênh và tác giả |
+| `VoiceSession` | VOICE-5 trên nhánh feature | UUID id, userId, channelId?, membershipId, participantIdentity, roomName, connectedAt?, lastSeenAt, reconnectUntil?, authExpiresAt, revokedAt? | Một row mỗi user, gồm cả phiên đang chờ thu hồi. Identity LiveKit unique |
 | Watch-party models | LATER SLICE | thiết kế trong slice tương ứng | Chưa triển khai |
 
 ### 4.1 Enum đã duyệt
@@ -263,3 +264,11 @@ Các quyết định Community nâng cao, channel move/sync, soft-delete retenti
 - Khóa Server giữ thứ tự **Server → Channel** đã dùng cho các thao tác cạnh tranh. Ghi ở các Channel cùng Server phải tuần tự. Server khác có thể xử lý song song. Lịch sử và subscribe dùng snapshot đọc. Kiểm tra người nhận và phát Socket.IO diễn ra sau commit.
 - Hard delete Channel có tin nhắn trả `409 CHANNEL_HAS_MESSAGES`. Xóa Channel rỗng giữ hành vi CHAN-3. Client nhận sequence dưới dạng chuỗi thập phân và phân trang bằng cursor loại trừ chính nó.
 - Socket.IO dùng một instance với bộ điều phối theo Server để sắp thứ tự publish và revoke đối với leave, kick và ban. Giới hạn 16 tác vụ chat đang chạy hoặc chờ theo Server. Mutation thu hồi quyền chạy trước chat đang chờ sau khi tác vụ hiện tại hoàn thành. Client dùng lịch sử REST để kiểm tra tin thiếu mỗi 10 giây khi đang xem TEXT Channel và còn kết nối. Triển khai nhiều instance cần thiết kế lại cơ chế phối hợp này.
+
+## VOICE-5 — Phiên thoại ứng dụng
+
+- Migration additive `20261130150000_add_voice_sessions` thêm bảng mới, unique `userId`, FK User RESTRICT và FK Channel SET NULL. Khi kênh bị xóa, row còn giữ `roomName` và `userId` để RoomService xử lý sau commit, rồi được dọn. `membershipId` là dấu phiên bản quyền. Backend đối chiếu với membership hiện hành để phiên đã mất quyền vẫn bị thu hồi kể cả khi user đã vào lại Server.
+- Join dùng hàng đợi trong một Express process theo user và cùng khóa hàng Server với MEM-2/CHAN-3 khi kiểm tra quyền cuối. RoomService chạy ngoài transaction. Pending revoke giữ lại row để retry sau khi restart và chặn cấp ticket cho lần switch chưa ngắt được phòng cũ.
+- `participantIdentity` do server sinh ngẫu nhiên cho mỗi phiên mới và chỉ được dùng lại khi resume đúng phiên. Ticket LiveKit dùng identity này làm subject. App giữ user ID và session ID ngoài metadata LiveKit.
+- Webhook đã xác minh đối chiếu theo identity và phòng. Cleanup và retry truyền chính identity của kết nối cũ tới RoomService. Điều này giữ nguyên mục tiêu ngắt khi một tab khác xuất hiện giữa lần đọc và lần ghi. Grace 30 giây tính từ lần backend quan sát media còn hoạt động hoặc lúc phát ticket đầu tiên.
+- Migration bổ sung identity giữ lại user UUID làm mục tiêu cleanup cho các row từ bản cũ và đánh dấu chúng chờ thu hồi. Người dùng vào lại để nhận phiên mới. Áp dụng lần nâng này khi backend voice cũ đã dừng.
