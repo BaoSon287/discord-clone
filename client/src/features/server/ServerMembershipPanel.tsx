@@ -87,7 +87,8 @@ export default function ServerMembershipPanel({ serverId, token, initialApproval
     }
   }
 
-  function ask(action: Confirmation) {
+  function ask(action: Confirmation, trigger: HTMLButtonElement) {
+    trigger.focus({ preventScroll: true });
     setConfirmError("");
     setConfirm(action);
   }
@@ -107,13 +108,16 @@ export default function ServerMembershipPanel({ serverId, token, initialApproval
               <div className="flex flex-wrap items-center gap-2">
                 {data.viewer.isOwner ? (
                   <>
-                    <button className={actionButton} disabled={busy} onClick={() => setInviteOpen(true)}>Link mời</button>
+                    <button className={actionButton} disabled={busy} onClick={(event) => {
+                      event.currentTarget.focus({ preventScroll: true });
+                      setInviteOpen(true);
+                    }}>Link mời</button>
                     <label className="flex items-center gap-2 text-sm">
                       <input type="checkbox" checked={approval} disabled={busy} onChange={(event) => toggleApproval(event.target.checked)} />
                       Yêu cầu duyệt khi tham gia
                     </label>
                   </>
-                ) : <button className={actionButton} disabled={busy} onClick={() => ask({ kind: "leave" })}>Rời server</button>}
+                ) : <button className={actionButton} disabled={busy} onClick={(event) => ask({ kind: "leave" }, event.currentTarget)}>Rời server</button>}
                 {data.viewer.canReview && (
                   <button className={actionButton} disabled={busy} onClick={loadRequests}>Đơn chờ duyệt</button>
                 )}
@@ -128,9 +132,9 @@ export default function ServerMembershipPanel({ serverId, token, initialApproval
                     {member.canModerate && (
                       <>
                         <button className={actionButton} disabled={busy} aria-label={`Kick ${member.username}`}
-                          onClick={() => ask({ kind: "kick", id: member.id, username: member.username })}>Kick</button>
+                          onClick={(event) => ask({ kind: "kick", id: member.id, username: member.username }, event.currentTarget)}>Kick</button>
                         <button className={actionButton} disabled={busy} aria-label={`Ban ${member.username}`}
-                          onClick={() => ask({ kind: "ban", id: member.id, username: member.username })}>Ban</button>
+                          onClick={(event) => ask({ kind: "ban", id: member.id, username: member.username }, event.currentTarget)}>Ban</button>
                       </>
                     )}
                   </li>

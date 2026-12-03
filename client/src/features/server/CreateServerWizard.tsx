@@ -3,7 +3,8 @@ import {
   type ServerDetail,
   type ServerTemplate
 } from "@discord-clone/shared";
-import { useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { ModalDialog } from "./MembershipDialog";
 import { createServer } from "./server.api";
 import { serverInitial } from "./server.ui";
 
@@ -28,6 +29,13 @@ export default function CreateServerWizard({ token, onClose, onCreated }: Create
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const titleId = useId();
+  const title = useRef<HTMLHeadingElement>(null);
+  const nameField = useRef<HTMLInputElement>(null);
+
+  useLayoutEffect(() => {
+    (step === 2 ? nameField.current : title.current)?.focus();
+  }, [step]);
 
   const normalized = name.trim();
   const validName = normalized.length >= 2 && normalized.length <= 100;
@@ -53,35 +61,41 @@ export default function CreateServerWizard({ token, onClose, onCreated }: Create
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true">
-      <div className="w-full max-w-xl overflow-hidden rounded-2xl bg-[#313338] shadow-2xl">
-        <div className="border-b border-[#3f4147] px-6 py-5 text-center">
+    <ModalDialog labelledBy={titleId} busy={submitting} onClose={onClose}
+      className="m-auto w-[calc(100%_-_2rem)] max-w-xl overflow-hidden rounded-2xl bg-[#313338] text-white shadow-2xl backdrop:bg-black/70">
+      <div className="flex max-h-[calc(100dvh_-_2rem)] flex-col">
+        <div className="shrink-0 border-b border-[#3f4147] px-6 py-5 text-center">
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#b5bac1]">Bước {step} / 3</p>
-          <h2 className="mt-2 text-2xl font-bold">
+          <h2 id={titleId} ref={title} tabIndex={-1} data-dialog-focus className="mt-2 text-2xl font-bold">
             {step === 1 ? "Chọn mẫu server" : step === 2 ? "Đặt tên server" : "Xem trước và tạo"}
           </h2>
         </div>
 
-        <div className="max-h-[65vh] overflow-y-auto p-6">
+        <div className="min-h-0 max-h-[65dvh] overflow-y-auto p-4 sm:p-6">
           {step === 1 && (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2">
+              <legend className="sr-only">Mẫu server</legend>
               {templates.map((template) => (
-                <button
+                <label
                   key={template.key}
-                  type="button"
-                  onClick={() => setTemplateKey(template.key)}
-                  className={`rounded-xl border p-4 text-left transition ${
+                  className={`relative cursor-pointer rounded-xl border p-4 text-left transition focus-within:ring-2 focus-within:ring-[#949ba4] ${
                     templateKey === template.key
                       ? "border-[#5865f2] bg-[#5865f2]/15"
                       : "border-[#4e5058] bg-[#2b2d31] hover:border-[#949ba4]"
                   }`}
                 >
+                  <input type="radio" name={titleId} value={template.key} checked={templateKey === template.key}
+                    onChange={() => setTemplateKey(template.key)} aria-label={template.name}
+                    aria-describedby={`${titleId}-${template.key}`} className="sr-only" />
                   <span className="text-3xl" aria-hidden="true">{template.icon}</span>
+                  {templateKey === template.key && (
+                    <span aria-hidden="true" className="absolute top-4 right-4 text-sm font-semibold">✓ Đã chọn</span>
+                  )}
                   <span className="mt-3 block font-bold">{template.name}</span>
-                  <span className="mt-1 block text-sm text-[#b5bac1]">{template.description}</span>
-                </button>
+                  <span id={`${titleId}-${template.key}`} className="mt-1 block text-sm text-[#b5bac1]">{template.description}</span>
+                </label>
               ))}
-            </div>
+            </fieldset>
           )}
 
           {step === 2 && (
@@ -92,7 +106,7 @@ export default function CreateServerWizard({ token, onClose, onCreated }: Create
               <label className="w-full text-xs font-bold uppercase tracking-wide text-[#b5bac1]">
                 Tên server
                 <input
-                  autoFocus
+                  ref={nameField}
                   value={name}
                   maxLength={100}
                   onChange={(event) => setName(event.target.value)}
@@ -110,7 +124,7 @@ export default function CreateServerWizard({ token, onClose, onCreated }: Create
                 {serverInitial(name)}
               </div>
               <div>
-                <h3 className="text-2xl font-bold">{normalized}</h3>
+                <h3 className="text-2xl font-bold wrap-anywhere">{normalized}</h3>
                 <p className="mt-2 text-[#b5bac1]">{templates.find((template) => template.key === templateKey)?.name}</p>
               </div>
               <div className="w-full rounded-xl bg-[#2b2d31] p-4 text-left text-sm text-[#b5bac1]">
@@ -119,10 +133,10 @@ export default function CreateServerWizard({ token, onClose, onCreated }: Create
             </div>
           )}
 
-          {error && <p className="mt-4 rounded-lg bg-red-500/15 px-4 py-3 text-sm text-red-300">{error}</p>}
+          {error && <p role="alert" className="mt-4 rounded-lg bg-red-500/15 px-4 py-3 text-sm text-red-300">{error}</p>}
         </div>
 
-        <div className="flex items-center justify-between bg-[#2b2d31] px-6 py-4">
+        <div className="flex shrink-0 items-center justify-between bg-[#2b2d31] px-6 py-4">
           <button type="button" onClick={step === 1 ? onClose : () => setStep(step - 1)} className="text-sm font-semibold text-[#b5bac1] hover:text-white">
             {step === 1 ? "Hủy" : "Quay lại"}
           </button>
@@ -147,6 +161,6 @@ export default function CreateServerWizard({ token, onClose, onCreated }: Create
           )}
         </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }
