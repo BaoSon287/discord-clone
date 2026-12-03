@@ -9,14 +9,14 @@ const channelsPath = (id: string) => `${categoryPath(id)}/channels`;
 
 function LayoutControls({ name, index, length, disabled, move, edit, remove }: {
   name: string; index: number; length: number; disabled: boolean;
-  move: (position: number) => void; edit: () => void; remove: () => void;
+  move: (position: number) => void; edit: (trigger: HTMLButtonElement) => void; remove: (trigger: HTMLButtonElement) => void;
 }) {
   return (
     <div className="flex shrink-0 items-center text-xs">
       <button type="button" className={control} disabled={disabled || index === 0} onClick={() => move(index - 1)} aria-label={`Đưa ${name} lên`} title="Lên">↑</button>
       <button type="button" className={control} disabled={disabled || index === length - 1} onClick={() => move(index + 1)} aria-label={`Đưa ${name} xuống`} title="Xuống">↓</button>
-      <button type="button" className={control} disabled={disabled} onClick={edit} aria-label={`Đổi tên ${name}`} title="Đổi tên">Sửa</button>
-      <button type="button" className={control} disabled={disabled} onClick={remove} aria-label={`Xóa ${name}`} title="Xóa">×</button>
+      <button type="button" className={control} disabled={disabled} onClick={(event) => edit(event.currentTarget)} aria-label={`Đổi tên ${name}`} title="Đổi tên">Sửa</button>
+      <button type="button" className={control} disabled={disabled} onClick={(event) => remove(event.currentTarget)} aria-label={`Xóa ${name}`} title="Xóa">×</button>
     </div>
   );
 }
@@ -32,7 +32,8 @@ export default function ChannelSidebar({ serverId, token, categories, selectedId
   const [success, setSuccess] = useState("");
   const disabled = busy || needsRefresh;
 
-  function open(value: LayoutAction) {
+  function open(value: LayoutAction, trigger: HTMLButtonElement) {
+    trigger.focus({ preventScroll: true });
     setError("");
     setSuccess("");
     setAction(value);
@@ -88,7 +89,7 @@ export default function ChannelSidebar({ serverId, token, categories, selectedId
   return (
     <div className="flex-1 overflow-y-auto px-2 py-4">
       {canManage && <button type="button" className={`${control} mb-2 text-sm`} disabled={disabled}
-        onClick={() => open({ kind: "category" })}>+ Tạo danh mục</button>}
+        onClick={(event) => open({ kind: "category" }, event.currentTarget)}>+ Tạo danh mục</button>}
       {busy && !action && <p role="status" className="px-2 text-sm">Đang cập nhật...</p>}
       {success && <p role="status" className="px-2 text-sm text-green-300">{success}</p>}
       {error && !action && <p role="alert" className="px-2 text-sm text-red-300">{error}</p>}
@@ -103,12 +104,12 @@ export default function ChannelSidebar({ serverId, token, categories, selectedId
           <div className="flex min-w-0 items-center justify-between">
             <h2 className="truncate px-2 text-xs font-bold uppercase tracking-wide text-[#949ba4]">{category.name}</h2>
             {canManage && <>
-              <button type="button" className={control} disabled={disabled} onClick={() => open({ kind: "channel", categoryId: category.id })}
+              <button type="button" className={control} disabled={disabled} onClick={(event) => open({ kind: "channel", categoryId: category.id }, event.currentTarget)}
                 aria-label={`Tạo kênh trong ${category.name}`} title="Tạo kênh">+</button>
               <LayoutControls name={category.name} index={index} length={categories.length} disabled={disabled}
                 move={(position) => { void move(categoryPath(category.id), position); }}
-                edit={() => open({ kind: "category", item: category })}
-                remove={() => open({ kind: "delete", path: categoryPath(category.id), name: category.name })} />
+                edit={(trigger) => open({ kind: "category", item: category }, trigger)}
+                remove={(trigger) => open({ kind: "delete", path: categoryPath(category.id), name: category.name }, trigger)} />
             </>}
           </div>
           {category.channels.length === 0 && <p className="px-2 text-sm text-[#949ba4]">Chưa có kênh.</p>}
@@ -126,8 +127,8 @@ export default function ChannelSidebar({ serverId, token, categories, selectedId
                   </button>
                   {canManage && <LayoutControls name={channel.name} index={index} length={category.channels.length} disabled={disabled}
                     move={(position) => { void move(path, position); }}
-                    edit={() => open({ kind: "channel", categoryId: category.id, item: channel })}
-                    remove={() => open({ kind: "delete", path, name: channel.name })} />}
+                    edit={(trigger) => open({ kind: "channel", categoryId: category.id, item: channel }, trigger)}
+                    remove={(trigger) => open({ kind: "delete", path, name: channel.name }, trigger)} />}
                 </div>
               );
             })}

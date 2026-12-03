@@ -58,7 +58,9 @@ function openWizard() {
 }
 
 function selectGamingTemplate(wizard: ReturnType<typeof within>) {
-  fireEvent.click(wizard.getByRole("button", { name: /^Gaming/ }));
+  const template = wizard.getByRole("radio", { name: /^Gaming/ });
+  fireEvent.click(template);
+  expect(template).toHaveProperty("checked", true);
   fireEvent.click(wizard.getByRole("button", { name: "Tiếp tục" }));
 }
 
@@ -81,6 +83,19 @@ afterEach(() => {
 });
 
 describe("Create Server wizard", () => {
+  it("focuses the named dialog and returns focus to its trigger on cancel", async () => {
+    renderServerPages();
+    await screen.findByText(emptyMessage);
+    const trigger = within(screen.getByRole("main")).getByRole("button", { name: "Tạo server" });
+    fireEvent.click(trigger);
+
+    const dialog = screen.getByRole("dialog", { name: "Chọn mẫu server" });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it("selects a template, previews the name, and supports back and cancel", async () => {
     renderServerPages();
     await screen.findByText(emptyMessage);
@@ -130,6 +145,8 @@ describe("Create Server wizard", () => {
 
     fireEvent.click(wizard.getByRole("button", { name: "Tạo server" }));
     expect(wizard.getByRole<HTMLButtonElement>("button", { name: "Đang tạo..." }).disabled).toBe(true);
+    fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
     failCreate(new Error("Không thể tạo server"));
 
     await wizard.findByText("Không thể tạo server");

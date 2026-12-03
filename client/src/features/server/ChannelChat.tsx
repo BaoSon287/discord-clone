@@ -313,42 +313,44 @@ export default function ChannelChat({ token, serverId, channelId }: Props) {
   }
 
   return (
-    <section aria-label="Tin nhắn" className="flex min-h-0 flex-1 flex-col gap-3 p-5">
-      {phase === "loading" && <p role="status">Đang đồng bộ tin nhắn...</p>}
-      {phase === "offline" && <p role="status">Mất kết nối. Đang kết nối lại...</p>}
-      {phase === "revoked" && <p role="alert">Bạn không còn quyền truy cập kênh này.</p>}
-      {error && <p role="alert">{error}</p>}
-      {phase === "error" && <button type="button" className="self-start underline" onClick={() => actions.current?.retry()}>Thử đồng bộ lại</button>}
-      {olderCursor && <button type="button" className="self-start underline disabled:opacity-50" disabled={phase !== "ready" || loadingOlder}
-        onClick={() => {
-          followLatest.current = false;
-          actions.current?.older(olderCursor);
-        }}>{loadingOlder ? "Đang tải..." : "Tải tin nhắn cũ"}</button>}
-      {phase === "ready" && messages.length === 0 && <p className="text-[#b5bac1]">Kênh chưa có tin nhắn.</p>}
-      <ol ref={list} onScroll={(event) => {
+    <section aria-label="Tin nhắn" className="flex min-h-0 flex-1 flex-col gap-2 p-3 lg:gap-3 lg:p-5">
+      <div className="max-h-[35%] shrink-0 space-y-2 overflow-y-auto empty:hidden">
+        {phase === "loading" && <p role="status">Đang đồng bộ tin nhắn...</p>}
+        {phase === "offline" && <p role="status">Mất kết nối. Đang kết nối lại...</p>}
+        {phase === "revoked" && <p role="alert">Bạn không còn quyền truy cập kênh này.</p>}
+        {error && <p role="alert">{error}</p>}
+        {phase === "error" && <button type="button" className="block underline" onClick={() => actions.current?.retry()}>Thử đồng bộ lại</button>}
+        {olderCursor && <button type="button" className="block underline disabled:opacity-50" disabled={phase !== "ready" || loadingOlder}
+          onClick={() => {
+            followLatest.current = false;
+            actions.current?.older(olderCursor);
+          }}>{loadingOlder ? "Đang tải..." : "Tải tin nhắn cũ"}</button>}
+        {phase === "ready" && messages.length === 0 && <p className="text-[#b5bac1]">Kênh chưa có tin nhắn.</p>}
+      </div>
+      <ol ref={list} tabIndex={0} aria-label="Lịch sử tin nhắn" onScroll={(event) => {
         const { scrollTop, scrollHeight, clientHeight } = event.currentTarget;
         followLatest.current = scrollHeight - scrollTop - clientHeight < 40;
-      }} className="flex max-h-[60vh] flex-col gap-4 overflow-y-auto">
+      }} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#5865f2]">
         {messages.map((message) => <li key={message.id} className="flex gap-3">
           {message.author.avatarUrl ? <img src={message.author.avatarUrl} alt="" className="h-9 w-9 rounded-full object-cover" />
             : <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#5865f2]">{message.author.username[0]}</span>}
-          <div className="min-w-0"><strong>{message.author.username}</strong>{" "}
+          <div className="min-w-0 wrap-anywhere"><strong>{message.author.username}</strong>{" "}
             <time dateTime={message.createdAt} className="text-sm text-[#b5bac1]">{new Date(message.createdAt).toLocaleString()}</time>
             <p className="whitespace-pre-wrap break-words">{message.body}</p>
           </div>
         </li>)}
-        {pending.map(({ input, error: sendError }) => <li key={input.clientMessageId} className="text-[#b5bac1]">
+        {pending.map(({ input, error: sendError }) => <li key={input.clientMessageId} className="min-w-0 wrap-anywhere text-[#b5bac1]">
           <p className="whitespace-pre-wrap break-words">{input.body}</p>
           {sendError ? <><p role="alert">{sendError}</p><button type="button" className="underline disabled:opacity-50"
             disabled={phase !== "ready"} onClick={() => actions.current?.send(input)}>Gửi lại</button></> : <p role="status">Đang gửi...</p>}
         </li>)}
       </ol>
-      {phase !== "revoked" && <form onSubmit={submit} className="mt-auto flex items-end gap-3">
+      {phase !== "revoked" && <form onSubmit={submit} className="flex shrink-0 items-end gap-2 lg:gap-3">
         <textarea aria-label="Nội dung tin nhắn" value={draft} rows={2}
           onChange={(event) => setDraft([...event.target.value].slice(0, 2000).join(""))}
-          className="min-w-0 flex-1 rounded bg-[#383a40] p-3" />
+          className="min-w-0 flex-1 resize-none rounded bg-[#383a40] p-2 lg:p-3" />
         <button type="submit" disabled={phase !== "ready" || !messageBodySchema.safeParse(draft).success}
-          className="rounded bg-[#5865f2] px-4 py-2 font-semibold disabled:opacity-50">Gửi</button>
+          className="min-h-11 shrink-0 rounded bg-[#5865f2] px-4 py-2 font-semibold disabled:opacity-50 lg:min-h-0">Gửi</button>
       </form>}
     </section>
   );
