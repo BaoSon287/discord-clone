@@ -1,5 +1,6 @@
 import type { Track } from "livekit-client";
 import { useEffect, useRef } from "react";
+import WatchPartyPanel from "../watch/WatchPartyPanel";
 import { useVoiceRoom } from "./useVoiceRoom";
 
 function VoiceTrack({ track, video = false, local = false }: { track: Track; video?: boolean; local?: boolean }) {
@@ -52,6 +53,8 @@ export default function VoiceChannelPanel({ serverId, channelId, token }: { serv
           <span className="ml-2 text-sm text-[#b5bac1]">{person.microphone ? "Mic bật" : "Mic tắt"}</span>
         </li>)}
       </ul>
+      {voice.watchSessionId && <WatchPartyPanel key={voice.watchSessionId} token={token} voiceReady={connected}
+        target={{ serverId, channelId, voiceSessionId: voice.watchSessionId }} />}
     </section>
   );
 }

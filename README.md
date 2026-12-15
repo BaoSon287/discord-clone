@@ -11,8 +11,9 @@
 - Shared workspace chứa DTO/Zod Auth và Server; HTTP/unit/API-client tests bảo vệ contract hiện tại.
 - Slice 2 thêm link mời cho Owner, join và duyệt đơn, danh sách thành viên, leave, kick và ban. Xem quy tắc quyền và migration additive trong tài liệu database và roadmap.
 - Slice 3 thêm CRUD và sắp xếp Category/Channel theo quyền cố định. Slice 4 đã merge qua PR #68. Migration MEM-2 và CHAT-4 đã chạy trên PostgreSQL test riêng và development local.
-- Nhánh Slice 5 bổ sung thoại/video LiveKit cơ bản. Hai migration VOICE-5 còn chờ triển khai trên development và production.
-- Role assignment, unban, transfer ownership, dynamic permission, edit/delete tin nhắn và đồng bộ YouTube vẫn được hoãn.
+- Slice 5 đã merge qua PR #69. Hai migration VOICE-5 đã được xác minh trên development local. LiveKit Cloud acceptance và production migration còn chờ.
+- Nhánh Slice 6 triển khai Watch Party cho VOICE Channel. State ở RAM trong một backend instance. Restart kết thúc phiên xem.
+- Role assignment, unban, transfer ownership, dynamic permission và edit/delete tin nhắn vẫn được hoãn.
 - Realtime có PostgreSQL và Socket.IO integration tests; Playwright E2E vẫn ở backlog. Kết quả kiểm kê cũ nằm tại [biên bản 13/11/2026](docs/testing/verification-2026-11-13.md).
 
 ## Công nghệ
@@ -25,7 +26,8 @@
 - Testing: Vitest, Supertest
 - Realtime TEXT chat: Socket.IO
 - Voice/video: LiveKit
-- Dự kiến: Redis, YouTube IFrame Player API
+- Watch Party: Socket.IO và YouTube IFrame Player API
+- Dự kiến: Redis
 
 ## Tài liệu
 
@@ -103,6 +105,10 @@ Khi nâng từ bản VOICE-5 đã dùng user UUID làm identity, dừng backend 
 Profile local publish các cổng media trên loopback và chuyển webhook về Express port 3000. Có thể dùng hai profile trình duyệt trên cùng máy. Khi chuyển sang Cloud, dùng project URL `wss://…livekit.cloud` và credentials của môi trường tương ứng, rồi cấu hình webhook LiveKit trỏ tới `/api/livekit/webhook` qua HTTPS với cùng signing key. Ba biến có thể để trống để chạy Auth, Server và Chat khi chưa có LiveKit.
 
 LiveKit self-host có thể ngắt kết nối đang hoạt động. Token đã phát vẫn có thể được dùng lại trong cửa sổ LiveKit cho phép, kể cả token SDK đã làm mới. Backend chặn cấp token mới khi mất quyền và quét để ngắt kết nối ngoài phiên ứng dụng. Xác minh riêng việc chặn token cũ trên LiveKit Cloud trước nghiệm thu.
+
+### Watch Party cho WATCH-6
+
+Kết nối một VOICE Channel trước khi tạo hoặc tham gia phiên xem. Dán URL YouTube cho phép nhúng để tạo phiên. Thành viên đang tham gia có thể phát, tạm dừng và tua chung. Chủ trì có thể đổi video hoặc kết thúc phiên. Trong Vite development, mở **Ghi số liệu thí nghiệm** để lấy mẫu và xuất CSV/JSON trên từng tab. Xem [phương pháp nghiên cứu](docs/research/methodology.md) để thống nhất mã lượt đo.
 
 ## Xác minh không thay đổi dữ liệu
 

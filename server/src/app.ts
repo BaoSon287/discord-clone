@@ -22,6 +22,8 @@ import { createServerRouter } from "./modules/server/server.routes.js";
 import { ServerService } from "./modules/server/server.service.js";
 import { VoiceController } from "./modules/voice/voice.controller.js";
 import type { VoiceService } from "./modules/voice/voice.service.js";
+import { readWatchParty } from "./modules/watch/watch.controller.js";
+import type { WatchService } from "./modules/watch/watch.service.js";
 
 export interface AppDependencies {
   authRepository?: AuthRepository;
@@ -32,6 +34,7 @@ export interface AppDependencies {
   messages?: MessageRepository;
   realtimeAccess?: RealtimeAccess;
   voice?: VoiceService;
+  watch?: WatchService;
 }
 
 export function createApp(dependencies: AppDependencies = {}) {
@@ -53,6 +56,7 @@ export function createApp(dependencies: AppDependencies = {}) {
   app.use("/api/auth", createAuthRouter(authController));
   app.post("/api/servers/:serverId/channels/:channelId/voice/session", requireAuth, voice.join);
   app.delete("/api/voice/sessions/:sessionId", requireAuth, voice.leave);
+  app.get("/api/servers/:serverId/channels/:channelId/watch-party", requireAuth, readWatchParty(dependencies.watch));
   const messages = dependencies.messages ?? new MessageRepository();
   app.get("/api/servers/:serverId/channels/:channelId/messages", requireAuth, async (req, res) => {
     const channel = messageChannelSchema.safeParse(req.params);

@@ -103,11 +103,11 @@ Names such as `announcements`, `resources`, `media`, and `clips` are ordinary `T
 ### 2.6 YouTube Watch Party (mandatory core)
 
 - **FR-WATCH-01 [DECIDED]** Join a Watch Party in an authorized voice channel, embedding YouTube video by URL through YouTube IFrame Player API. No downloading/re-streaming of YouTube media through backend (Q43, Q52, Q104).
-- **FR-WATCH-02 [DECIDED]** `USE_ACTIVITIES` permission governs initiation; default for regular members, configurable by role/channel. Everyone-controls mode is default: participants may Play/Pause/Seek/add/reorder/remove Queue. Host can switch to Host-only. Local deviations by viewers do not broadcast in Host-only; Sync returns viewer to shared playback (Q43–Q45, Q47, Q100).
-- **FR-WATCH-03 [DECIDED]** Late join and reconnect fetch authoritative state and align video/time; handle autoplay-with-sound restrictions through user gesture. State includes video ID, position, play state, updatedAt and monotonically increasing revision to reject stale commands (Q46, Q51).
-- **FR-WATCH-04 [DECIDED]** Auto-advance Queue; empty Queue shows idle player. On Host departure, assign moderator who joined earliest, else earliest participant (Q48–Q49, Q101). If the room is empty, keep Watch Party state five minutes then clean up (Q105); playback semantics during this grace period are **OPEN**.
-- **FR-WATCH-05 [DECIDED design targets]** Send PLAY/PAUSE/SEEK over Socket.IO and heartbeat every **3s**; correct when playback drift exceeds **1.5s** (Q50, Q102–Q103). These are initial parameters to evaluate experimentally, **not measured service-level guarantees**.
-- **FR-WATCH-06 [DECIDED]** If video cannot be embedded or is region-restricted, display an error, let Host skip/replace; no backend video proxy (Q52).
+- **FR-WATCH-02 [APPROVED MVP]** Participants with a current, authorized VoiceSession and server-verified LiveKit ACTIVE presence can create/join and Play/Pause/Seek. Everyone Controls is the only MVP mode. The Host can end the party. Queue (add/reorder/remove), Host-only and dynamic `USE_ACTIVITIES` permission configuration are **DEFERRED**.
+- **FR-WATCH-03 [APPROVED MVP]** Late join and reconnect fetch the authoritative snapshot. Each VOICE Channel has at most one active party and one video at a time. State lives in RAM on one backend instance. Restart ends the party. Monotonic revision and command IDs handle stale and duplicate operations. Multi-instance operation and persistence across restart are **DEFERRED**.
+- **FR-WATCH-04 [APPROVED MVP]** After the Host leaves, is kicked or is banned, elect the earliest eligible Moderator, else the earliest eligible participant in server-assigned join order. Admin and Owner have no extra priority. A temporary disconnect gives the Host at most 30 seconds after detection. Pause an empty party at its current position and expire it after five minutes. Queue auto-advance is **DEFERRED**.
+- **FR-WATCH-05 [DECIDED design targets]** Send PLAY/PAUSE/SEEK over Socket.IO and heartbeat every **3s**. Correct stable playback with Hard Seek when drift exceeds **1.5s** (Q50, Q102–Q103). These are initial research parameters. Playback-rate-based synchronization is **DEFERRED**.
+- **FR-WATCH-06 [DECIDED]** If video cannot be embedded or is region-restricted, display an error, let Host manually replace; no backend video proxy (Q52).
 - **FR-WATCH-07 [PHASE_2]** Integrated YouTube search (possible YouTube Data API/quota), richer Queue UI and enhancements beyond what experimentation requires (Q104).
 
 ## 3. Phase 2 — approved target UX, deferred implementation
@@ -161,7 +161,7 @@ These were chosen as desired behavior, **not mandatory MVP delivery** after the 
 | OPEN-05 | Thread | Default auto-archive interval and reopening authority | Threads Phase 2 |
 | OPEN-06 | Upload scanning/storage | AV requirement, blocked types, object storage provider, signed URL policy, cleanup grace period | Attachments Phase 2 |
 | OPEN-07 | Group DM | How new group owner is chosen when creator leaves | Group DM Phase 2 |
-| OPEN-08 | Watch room empty | Pause shared position or continue advancing time during 5-minute grace | Watch Party |
+| OPEN-08 [DECIDED] | Watch room empty | Pause at the current position, retain for five minutes | Watch Party |
 | OPEN-10 | Research acceptance | Repetition count, drift measurement baseline, exact test instrumentation, success criteria | Experiments |
 | REVIEW-13 | FK delete behavior | RESTRICT for User references and CASCADE for Server-owned children verified on PostgreSQL test/development. Review production impact and soft-delete behavior separately. | Production migration / later server lifecycle |
 
@@ -173,7 +173,7 @@ These were chosen as desired behavior, **not mandatory MVP delivery** after the 
 4. **Slice 3 [MERGED]:** Manage Categories and TEXT/VOICE Channels with fixed roles and a membership-scoped sidebar. Private Channels, inter-Category moves and advanced permissions are deferred.
 5. **Slice 4 [MERGED in PR #68]:** Durable TEXT messaging, Socket.IO delivery, reconnect catch-up and idempotent send. The additive migration is applied to dedicated test and local development. Production migration is pending.
 6. **Slice 5:** Basic LiveKit voice/video with access control.
-7. **Slice 6:** Watch Party: authoritative state/revisions, join/reconnect, control modes, queue and telemetry.
+7. **Slice 6:** Watch Party: authoritative state/revisions, join/reconnect, Everyone Controls and telemetry. Queue, Host-only and dynamic activities permissions are deferred.
 8. **Research and Phase 2:** run experiments, document measured results, then consider deferred Discord-style features.
 
 > **Important:** This document describes desired behavior and proposed phasing; it does not certify that features are implemented. Check repository source/tests before changing statuses to `IMPLEMENTED`.

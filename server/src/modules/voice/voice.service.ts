@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { voiceSessionIdSchema, type VoiceChannel, type VoiceTicket } from "@discord-clone/shared";
 import { AppError } from "../../core/errors/app-error.js";
+import type { RealtimeAccess } from "../messages/realtime-access.js";
 import type { VoiceProvider } from "./livekit.adapter.js";
 import type { VoiceRepository, VoiceSessionRow } from "./voice.repository.js";
 
 const graceMs = 30_000;
 const reconnectDeadline = (session: VoiceSessionRow) => session.reconnectUntil?.getTime() ?? session.lastSeenAt.getTime() + graceMs;
-const roomName = ({ serverId, channelId }: VoiceChannel) => `discord-voice:${serverId}:${channelId}`;
+export const voiceRoomName = ({ serverId, channelId }: VoiceChannel) => `discord-voice:${serverId}:${channelId}`;
 const managedRoom = /^discord-voice:[a-f0-9-]{36}:[a-f0-9-]{36}$/;
 const identityPrefix = "voice-session:";
 function managedIdentity(identity: string) {
@@ -20,8 +21,14 @@ const providerUnavailable = () => new AppError(503, "Dịch vụ thoại tạm t
 export class VoiceService {
   private readonly operations = new Map<string, Promise<unknown>>();
   private sweep?: Promise<void>;
+  onSessionEnded?: (userId: string, sessionId: string) => void;
 
-  constructor(private readonly repository: VoiceRepository, private readonly provider: VoiceProvider, private readonly now = Date.now) {}
+  constructor(
+    private readonly repository: VoiceRepository,
+    private readonly provider: VoiceProvider,
+    private readonly now = Date.now,
+    private readonly ordering?: Pick<RealtimeAccess, "runMutation">
+  ) {}
 
   /** Serializes voice lifecycle operations across tabs on this application's single instance. */
   private async forUser<T>(userId: string, operation: () => Promise<T>): Promise<T> {
@@ -35,7 +42,12 @@ export class VoiceService {
   }
 
   private async end(session: VoiceSessionRow) {
-    if (!session.revokedAt) await this.repository.update(session.id, { revokedAt: new Date(this.now()) });
+    const revoke = async () => {
+      if (!session.revokedAt) await this.repository.update(session.id, { revokedAt: new Date(this.now()) });
+      this.onSessionEnded?.(session.userId, session.id);
+    };
+    if (this.ordering && session.channel) await this.ordering.runMutation(session.channel.serverId, revoke);
+    else await revoke();
     try {
       await this.provider.disconnect(session.roomName, session.participantIdentity);
     } catch {
@@ -50,7 +62,7 @@ export class VoiceService {
       if (authExpiresAt <= this.now()) throw new AppError(401, "Phiên đăng nhập đã hết hạn.");
       if (!await this.repository.membership(channel, userId)) throw unavailable();
       const previous = await this.repository.find(userId);
-      const room = roomName(channel);
+      const room = voiceRoomName(channel);
       const resume = resumeId && previous?.id === resumeId ? previous : undefined;
       if (resumeId) {
         if (!resume || resume.roomName !== room || resume.revokedAt ||

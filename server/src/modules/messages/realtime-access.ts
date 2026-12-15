@@ -2,9 +2,10 @@ import type { MessageChannel } from "@discord-clone/shared";
 import { AppError } from "../../core/errors/app-error.js";
 
 type ServerQueue = {
-  chat: Array<() => void>;
+  realtime: Array<() => void>;
   mutations: Array<() => void>;
   chatCount: number;
+  watchCount: number;
   running: boolean;
 };
 
@@ -17,27 +18,36 @@ export class RealtimeAccess {
   constructor(private readonly chatLimit = 16) {}
 
   runChat<T>(serverId: string, work: () => Promise<T>): Promise<T> {
-    return this.enqueue(serverId, work, true);
+    return this.enqueue(serverId, work, "chat");
+  }
+
+  runWatch<T>(serverId: string, work: () => Promise<T>): Promise<T> {
+    return this.enqueue(serverId, work, "watch");
   }
 
   runMutation<T>(serverId: string, work: () => Promise<T>): Promise<T> {
-    return this.enqueue(serverId, work, false);
+    return this.enqueue(serverId, work, "mutation");
   }
 
-  private async enqueue<T>(serverId: string, work: () => Promise<T>, chat: boolean): Promise<T> {
+  private async enqueue<T>(serverId: string, work: () => Promise<T>, kind: "chat" | "watch" | "mutation"): Promise<T> {
     const key = serverId.toLowerCase();
-    const queue = this.queues.get(key) ?? { chat: [], mutations: [], chatCount: 0, running: false };
-    if (chat && queue.chatCount >= this.chatLimit) {
+    const queue = this.queues.get(key) ?? { realtime: [], mutations: [], chatCount: 0, watchCount: 0, running: false };
+    if (kind === "chat" && queue.chatCount >= this.chatLimit) {
       throw new AppError(503, "Kênh chat đang bận. Vui lòng thử lại.", "CHAT_BUSY");
     }
+    if (kind === "watch" && queue.watchCount >= 16) {
+      throw new AppError(503, "Phiên xem chung đang bận. Vui lòng thử lại.", "WATCH_BUSY");
+    }
     this.queues.set(key, queue);
-    if (chat) queue.chatCount += 1;
-    const pending = chat ? queue.chat : queue.mutations;
+    if (kind === "chat") queue.chatCount += 1;
+    if (kind === "watch") queue.watchCount += 1;
+    const pending = kind === "mutation" ? queue.mutations : queue.realtime;
 
     return new Promise<T>((resolve, reject) => {
       pending.push(() => {
         void Promise.resolve().then(work).then(resolve, reject).finally(() => {
-          if (chat) queue.chatCount -= 1;
+          if (kind === "chat") queue.chatCount -= 1;
+          if (kind === "watch") queue.watchCount -= 1;
           queue.running = false;
           this.advance(key, queue);
         });
@@ -48,8 +58,8 @@ export class RealtimeAccess {
 
   private advance(key: string, queue: ServerQueue): void {
     if (queue.running) return;
-    // Keep the running task exclusive, then let HTTP mutations progress ahead of queued chat.
-    const next = queue.mutations.shift() ?? queue.chat.shift();
+    // Keep the running task exclusive, then prioritize membership/channel mutations.
+    const next = queue.mutations.shift() ?? queue.realtime.shift();
     if (!next) {
       this.queues.delete(key);
       return;
