@@ -1,0 +1,570 @@
+[
+  {
+    "clients": 2,
+    "condition": "baseline",
+    "runs": 3,
+    "runsWithAllExports": 3,
+    "rawRows": 1021,
+    "rtt": {
+      "count": 124,
+      "mean": 4.857254520539315,
+      "p50": 4.400146484375,
+      "p95": 8.4849853515625,
+      "max": 44.10009765625
+    },
+    "offset": {
+      "count": 124,
+      "mean": -0.2157563240297379,
+      "p50": -0.4500732421875,
+      "p95": 1.4624816894531236,
+      "max": 18.449951171875
+    },
+    "drift": {
+      "count": 559,
+      "mean": 164.8648090865079,
+      "p50": 127.35075509643502,
+      "p95": 326.3041999664285,
+      "max": 333.2189153137224
+    },
+    "pairwise": {
+      "count": 261,
+      "mean": 91.18569301368436,
+      "p50": 32.857950408928446,
+      "p95": 494.24179972839465,
+      "max": 497.5461945495608
+    },
+    "convergence": {
+      "count": 15,
+      "mean": 1800.0,
+      "p50": 2000.0,
+      "p95": 2149.9999999999995,
+      "max": 2500
+    },
+    "status": {
+      "converged": 15
+    },
+    "byAction": {
+      "PLAY": {
+        "status": {
+          "converged": 3
+        },
+        "convergence": {
+          "count": 3,
+          "mean": 2000.0,
+          "p50": 2000.0,
+          "p95": 2000.0,
+          "max": 2000
+        }
+      },
+      "PAUSE": {
+        "status": {
+          "converged": 3
+        },
+        "convergence": {
+          "count": 3,
+          "mean": 1500.0,
+          "p50": 1500.0,
+          "p95": 1500.0,
+          "max": 1500
+        }
+      },
+      "SEEK": {
+        "status": {
+          "converged": 3
+        },
+        "convergence": {
+          "count": 3,
+          "mean": 1333.3333333333333,
+          "p50": 1500.0,
+          "p95": 1500.0,
+          "max": 1500
+        }
+      },
+      "LATE_JOIN": {
+        "status": {
+          "converged": 3
+        },
+        "convergence": {
+          "count": 3,
+          "mean": 2000.0,
+          "p50": 2000.0,
+          "p95": 2000.0,
+          "max": 2000
+        }
+      },
+      "RECONNECT": {
+        "status": {
+          "converged": 3
+        },
+        "convergence": {
+          "count": 3,
+          "mean": 2166.6666666666665,
+          "p50": 2000.0,
+          "p95": 2450.0,
+          "max": 2500
+        }
+      }
+    },
+    "hardSeeks": 9,
+    "clientMinutes": 5.0,
+    "hardSeeksPerClientMinute": 1.8,
+    "driftHardSeeks": 0,
+    "alignmentCues": 0,
+    "recovery": {
+      "count": 3,
+      "mean": 1717.2999999970198,
+      "p50": 1551.2000000029802,
+      "p95": 2004.8899999976156,
+      "max": 2055.2999999970198
+    },
+    "expectedFrames": 300,
+    "comparableFrames": 261,
+    "gapStarts": {
+      "not-ready": 10,
+      "buffering": 11,
+      "disconnected": 3
+    },
+    "gapEnds": {
+      "not-ready": 10,
+      "buffering": 11,
+      "disconnected": 3
+    },
+    "gapDurationMs": {
+      "buffering": 4382.300000011921,
+      "disconnected": 2407.5999999940395,
+      "not-ready": 43986.90000000596
+    },
+    "commandAckErrors": {},
+    "dropped": 0,
+    "playbackSamples": 720,
+    "eligiblePlaybackSamples": 594,
+    "playerErrors": 0,
+    "commandTimeouts": 0
+  },
+  {
+    "clients": 2,
+    "condition": "delay",
+    "runs": 3,
+    "runsWithAllExports": 3,
+    "rawRows": 1024,
+    "rtt": {
+      "count": 123,
+      "mean": 157.30976483104675,
+      "p50": 160.199951171875,
+      "p95": 167.47001953125,
+      "max": 191.60009765625
+    },
+    "offset": {
+      "count": 123,
+      "mean": -0.12316993775406504,
+      "p50": -0.6500244140625,
+      "p95": 3.705004882812496,
+      "max": 16.199951171875
+    },
+    "drift": {
+      "count": 557,
+      "mean": 204.31279466894063,
+      "p50": 205.16722735595613,
+      "p95": 376.85236139526353,
+      "max": 382.7311399993896
+    },
+    "pairwise": {
+      "count": 267,
+      "mean": 108.12520667321127,
+      "p50": 36.67425177002042,
+      "p95": 430.0943340057376,
+      "max": 433.2847749328612
+    },
+    "convergence": {
+      "count": 15,
+      "mean": 1600.0,
+      "p50": 1500.0,
+      "p95": 2149.9999999999995,
+      "max": 2500
+    },
+    "status": {
+      "converged": 15
+    },
+    "byAction": {
+      "PLAY": {
+        "status": {
+          "converged": 3
+        },
+        "convergence": {
+          "count": 3,
+          "mean": 1666.6666666666667,
+          "p50": 1500.0,
+          "p95": 1950.0,
+          "max": 2000
+        }
+      },
+      "PAUSE": {
+        "status": {
+          "converged": 3
+        },
+        "convergence": {
+          "count": 3,
+          "mean": 1166.6666666666667,
+          "p50": 1000.0,
+          "p95": 1450.0,
+          "max": 1500
+        }
+      },
+      "SEEK": {
+        "status": {
+          "converged": 3
+        },
+        "convergence": {
+          "count": 3,
+          "mean": 1000.0,
+          "p50": 1000.0,
+          "p95": 1000.0,
+          "max": 1000
+        }
+      },
+      "LATE_JOIN": {
+        "status": {
+          "converged": 3
+        },
+        "convergence": {
+          "count": 3,
+          "mean": 2000.0,
+          "p50": 2000.0,
+          "p95": 2000.0,
+          "max": 2000
+        }
+      },
+      "RECONNECT": {
+        "status": {
+          "converged": 3
+        },
+        "convergence": {
+          "count": 3,
+          "mean": 2166.6666666666665,
+          "p50": 2000.0,
+          "p95": 2450.0,
+          "max": 2500
+        }
+      }
+    },
+    "hardSeeks": 9,
+    "clientMinutes": 5.0,
+    "hardSeeksPerClientMinute": 1.8,
+    "driftHardSeeks": 0,
+    "alignmentCues": 0,
+    "recovery": {
+      "count": 3,
+      "mean": 1860.5,
+      "p50": 1705.6000000089407,
+      "p95": 2139.040000003576,
+      "max": 2187.2000000029802
+    },
+    "expectedFrames": 300,
+    "comparableFrames": 267,
+    "gapStarts": {
+      "not-ready": 9,
+      "buffering": 14,
+      "disconnected": 3
+    },
+    "gapEnds": {
+      "not-ready": 9,
+      "buffering": 14,
+      "disconnected": 3
+    },
+    "gapDurationMs": {
+      "buffering": 5752.200000017881,
+      "disconnected": 2331.5999999940395,
+      "not-ready": 44626.90000000596
+    },
+    "commandAckErrors": {},
+    "dropped": 0,
+    "playbackSamples": 720,
+    "eligiblePlaybackSamples": 589,
+    "playerErrors": 0,
+    "commandTimeouts": 0
+  },
+  {
+    "clients": 4,
+    "condition": "baseline",
+    "runs": 2,
+    "runsWithAllExports": 2,
+    "rawRows": 1345,
+    "rtt": {
+      "count": 166,
+      "mean": 5.022285921027861,
+      "p50": 4.5,
+      "p95": 9.25006103515625,
+      "max": 11.89990234375
+    },
+    "offset": {
+      "count": 166,
+      "mean": 0.2991230056946536,
+      "p50": 0.2000732421875,
+      "p95": 1.962493896484375,
+      "max": 3.75
+    },
+    "drift": {
+      "count": 755,
+      "mean": 191.20271476185792,
+      "p50": 128.5080194549555,
+      "p95": 392.0985948120117,
+      "max": 548.6560232696534
+    },
+    "pairwise": {
+      "count": 179,
+      "mean": 155.25547107001793,
+      "p50": 120.03600000000006,
+      "p95": 315.8240000000005,
+      "max": 315.8240000000005
+    },
+    "convergence": {
+      "count": 10,
+      "mean": 1550.0,
+      "p50": 1500.0,
+      "p95": 2274.9999999999995,
+      "max": 2500
+    },
+    "status": {
+      "converged": 10
+    },
+    "byAction": {
+      "PLAY": {
+        "status": {
+          "converged": 2
+        },
+        "convergence": {
+          "count": 2,
+          "mean": 1500.0,
+          "p50": 1500.0,
+          "p95": 1500.0,
+          "max": 1500
+        }
+      },
+      "PAUSE": {
+        "status": {
+          "converged": 2
+        },
+        "convergence": {
+          "count": 2,
+          "mean": 1000.0,
+          "p50": 1000.0,
+          "p95": 1000.0,
+          "max": 1000
+        }
+      },
+      "SEEK": {
+        "status": {
+          "converged": 2
+        },
+        "convergence": {
+          "count": 2,
+          "mean": 1000.0,
+          "p50": 1000.0,
+          "p95": 1000.0,
+          "max": 1000
+        }
+      },
+      "LATE_JOIN": {
+        "status": {
+          "converged": 2
+        },
+        "convergence": {
+          "count": 2,
+          "mean": 2000.0,
+          "p50": 2000.0,
+          "p95": 2000.0,
+          "max": 2000
+        }
+      },
+      "RECONNECT": {
+        "status": {
+          "converged": 2
+        },
+        "convergence": {
+          "count": 2,
+          "mean": 2250.0,
+          "p50": 2250.0,
+          "p95": 2475.0,
+          "max": 2500
+        }
+      }
+    },
+    "hardSeeks": 10,
+    "clientMinutes": 6.666666666666666,
+    "hardSeeksPerClientMinute": 1.5000000000000002,
+    "driftHardSeeks": 0,
+    "alignmentCues": 0,
+    "recovery": {
+      "count": 2,
+      "mean": 1807.1000000014901,
+      "p50": 1807.1000000014901,
+      "p95": 2031.4700000055134,
+      "max": 2056.4000000059605
+    },
+    "expectedFrames": 200,
+    "comparableFrames": 179,
+    "gapStarts": {
+      "not-ready": 11,
+      "buffering": 17,
+      "disconnected": 2
+    },
+    "gapEnds": {
+      "not-ready": 11,
+      "buffering": 17,
+      "disconnected": 2
+    },
+    "gapDurationMs": {
+      "buffering": 8057.900000020862,
+      "disconnected": 1814.9000000208616,
+      "not-ready": 57592.0
+    },
+    "commandAckErrors": {},
+    "dropped": 0,
+    "playbackSamples": 973,
+    "eligiblePlaybackSamples": 807,
+    "playerErrors": 0,
+    "commandTimeouts": 0
+  },
+  {
+    "clients": 4,
+    "condition": "delay",
+    "runs": 2,
+    "runsWithAllExports": 2,
+    "rawRows": 1342,
+    "rtt": {
+      "count": 164,
+      "mean": 158.4115808998666,
+      "p50": 158.699951171875,
+      "p95": 168.27001953125,
+      "max": 218.5
+    },
+    "offset": {
+      "count": 164,
+      "mean": 0.18325359065358232,
+      "p50": -0.20001220703125,
+      "p95": 2.5275451660156243,
+      "max": 26.25
+    },
+    "drift": {
+      "count": 742,
+      "mean": 209.66681616145112,
+      "p50": 204.07306046295162,
+      "p95": 384.3851459396362,
+      "max": 406.6329877929693
+    },
+    "pairwise": {
+      "count": 173,
+      "mean": 186.96653388818262,
+      "p50": 165.42492942809986,
+      "p95": 468.80693580322406,
+      "max": 470.7569427795315
+    },
+    "convergence": {
+      "count": 10,
+      "mean": 1850.0,
+      "p50": 1750.0,
+      "p95": 2500.0,
+      "max": 2500
+    },
+    "status": {
+      "converged": 10
+    },
+    "byAction": {
+      "PLAY": {
+        "status": {
+          "converged": 2
+        },
+        "convergence": {
+          "count": 2,
+          "mean": 1750.0,
+          "p50": 1750.0,
+          "p95": 1975.0,
+          "max": 2000
+        }
+      },
+      "PAUSE": {
+        "status": {
+          "converged": 2
+        },
+        "convergence": {
+          "count": 2,
+          "mean": 1500.0,
+          "p50": 1500.0,
+          "p95": 1500.0,
+          "max": 1500
+        }
+      },
+      "SEEK": {
+        "status": {
+          "converged": 2
+        },
+        "convergence": {
+          "count": 2,
+          "mean": 1500.0,
+          "p50": 1500.0,
+          "p95": 1500.0,
+          "max": 1500
+        }
+      },
+      "LATE_JOIN": {
+        "status": {
+          "converged": 2
+        },
+        "convergence": {
+          "count": 2,
+          "mean": 2000.0,
+          "p50": 2000.0,
+          "p95": 2000.0,
+          "max": 2000
+        }
+      },
+      "RECONNECT": {
+        "status": {
+          "converged": 2
+        },
+        "convergence": {
+          "count": 2,
+          "mean": 2500.0,
+          "p50": 2500.0,
+          "p95": 2500.0,
+          "max": 2500
+        }
+      }
+    },
+    "hardSeeks": 10,
+    "clientMinutes": 6.666666666666666,
+    "hardSeeksPerClientMinute": 1.5000000000000002,
+    "driftHardSeeks": 0,
+    "alignmentCues": 0,
+    "recovery": {
+      "count": 2,
+      "mean": 2193.0499999970198,
+      "p50": 2193.0499999970198,
+      "p95": 2197.054999999702,
+      "max": 2197.5
+    },
+    "expectedFrames": 200,
+    "comparableFrames": 173,
+    "gapStarts": {
+      "not-ready": 11,
+      "buffering": 17,
+      "disconnected": 2
+    },
+    "gapEnds": {
+      "not-ready": 11,
+      "buffering": 17,
+      "disconnected": 2
+    },
+    "gapDurationMs": {
+      "buffering": 6951.100000023842,
+      "disconnected": 2333.3999999910593,
+      "not-ready": 59186.69999998808
+    },
+    "commandAckErrors": {},
+    "dropped": 0,
+    "playbackSamples": 972,
+    "eligiblePlaybackSamples": 808,
+    "playerErrors": 0,
+    "commandTimeouts": 0
+  }
+]
