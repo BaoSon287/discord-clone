@@ -1,6 +1,6 @@
 # Phương pháp nghiên cứu đề xuất – Đồng bộ xem YouTube
 
-**Tình trạng:** Có thu thập cục bộ trên nhánh WATCH-6. Benchmark Slice 7 **NOT RUN**.
+**Tình trạng:** Telemetry WATCH-6 đã merge qua PR #71. Slice 7 có [giao thức pilot](experiments/slice-7-protocol.md) và [kết quả pilot](experiments/slice-7-pilot/README.md). Ma trận nhiều thuật toán và nhiều máy ở mục 3 là hướng nghiên cứu tiếp theo.
 
 ## 1. Câu hỏi nghiên cứu
 
@@ -22,7 +22,7 @@ Tại thời điểm mẫu `t`, client `i` báo vị trí phát `p_i(t)` theo mi
 - **Tỷ lệ event cũ bị loại:** `stale_rejected / stale_received`; phải kèm số lượng tuyệt đối.
 - **Tần suất correction:** số seek/rate adjustment mỗi client-phút; dùng để phản ánh gián đoạn do thuật toán.
 
-Ngưỡng `T`, cửa sổ `W`, timeout và sampling interval phải được chốt trước pilot và ghi vào run metadata; hiện là **NEEDS VERIFICATION**, không tự đặt để hợp thức hoá kết quả.
+Ngưỡng `T`, cửa sổ `W`, timeout và sampling interval được chốt trước pilot trong [giao thức](experiments/slice-7-protocol.md). Tiêu chí đánh giá cho nghiên cứu đầy đủ vẫn cần chốt trước khi thu dữ liệu của ma trận mở rộng.
 
 Báo cáo count, missing rate, mean, median, P95, max và khoảng tin cậy/độ phân tán phù hợp. P95 dùng phương pháp tính được ghi rõ trong script phân tích; không chỉ báo average.
 
@@ -98,4 +98,11 @@ Với mỗi tổ hợp `participants × strategy × network_profile × action`, 
 - Ghi thời điểm gửi/nhận bằng epoch cục bộ kèm thời gian monotonic, thời điểm server nhận/chấp nhận, revision, command ID, vị trí đo được, vị trí kỳ vọng, cờ buffering/autoplay và RTT/clock offset. Mỗi kết nối ưu tiên mẫu RTT thấp nhất trong tám mẫu gần nhất. Đường truyền bất đối xứng và tab bị giảm tần suất timer làm giảm độ chính xác.
 - ACK latency đo gửi đến ACK trên cùng đồng hồ client. State delivery là thời gian client nhận đã hiệu chỉnh trừ thời điểm server chấp nhận. Player reaction là khi áp dụng tới mẫu đầu tiên ổn định. Hội tụ giữa nhiều client phải ghép mẫu cùng party, video/revision ở cùng thời điểm ước lượng. Tách mẫu missing, buffering, autoplay blocked và player error.
 - Các hàng `gap-start` và `gap-end` đánh dấu disconnect, buffering, player chưa sẵn sàng, autoplay bị chặn và lỗi player. Khoảng trễ giữa hai tick vượt 1000 ms được ghi là `tab-suspension`, một chỉ báo timer bất thường. Khi unmount, có mốc kết thúc lượt đo. Hàng JSON và CSV dùng cùng tên trường và cùng đơn vị mili giây.
-- Mốc `player-converged` yêu cầu hai mẫu liên tiếp có video ID từ player khớp video mục tiêu, đúng trạng thái phát và nằm trong ngưỡng drift. Cửa sổ lấy mẫu bắt đầu lại khi đổi video, revision hoặc yêu cầu đồng bộ lại. Lệnh điều khiển iframe và ACK được ghi riêng. Watch-6 giữ Hard Seek, quảng cáo và tốc độ phát mặc định. Slice 7 cần chốt cửa sổ hội tụ đa client, timeout thí nghiệm, số lần lặp, consent và retention trước khi công bố kết quả.
+- Mốc `player-converged` yêu cầu hai mẫu liên tiếp có video ID từ player khớp video mục tiêu, đúng trạng thái phát và nằm trong ngưỡng drift. Cửa sổ lấy mẫu bắt đầu lại khi đổi video, revision hoặc yêu cầu đồng bộ lại. Lệnh điều khiển iframe và ACK được ghi riêng. Watch-6 giữ Hard Seek, quảng cáo và tốc độ phát mặc định. Giao thức Slice 7 định nghĩa riêng cửa sổ hội tụ đa client, timeout và số lần lặp cho pilot tự động.
+
+## 9. Kiểm chứng phép đo cho pilot Slice 7
+
+- `clockSample` dùng bốn timestamp `t0` đến `t3`. Offset là `((t1−t0)+(t2−t3))/2`, theo dấu server trừ client. RTT là `max(0, (t3−t0)−(t2−t1))`. Watch chọn mẫu có RTT nhỏ nhất trong tám mẫu gần nhất để tính đồng hồ của player. Báo cáo RTT dùng mọi mẫu clock nhận được, gồm cả RTT cao. Export hiện tại chứa offset/RTT đã tính, nên bộ phân tích có thể kiểm tra dấu và phép ghép mẫu. Bốn timestamp gốc không xuất cùng từng hàng clock, vì vậy không thể tính lại RTT cho từng mẫu từ export. [RFC 5905 §8](https://www.rfc-editor.org/rfc/rfc5905.html#section-8)
+- `watchPositionAt` lấy vị trí tại anchor cộng thời gian từ anchor khi đang phát. Vị trí giữ cố định khi pause. Player có thể giới hạn vị trí theo thời lượng video. Drift trong export có dấu `observedPositionMs − expectedPositionMs`. Bộ phân tích kiểm tra lại hiệu, sau đó dùng trị tuyệt đối cho bảng thống kê. Mốc hội tụ nhóm lấy trực tiếp từ mẫu player và kiểm tra video, trạng thái, revision, ghép thời gian và khoảng mất mẫu. [YouTube IFrame Player API](https://developers.google.com/youtube/iframe_api_reference)
+- Heartbeat hoặc ACK cho biết ứng dụng đã nhận trạng thái. Hội tụ cần hai khung quan sát liên tiếp đạt điều kiện trong [giao thức pilot](experiments/slice-7-protocol.md). App recorder ghi `player-converged` của riêng client. Bộ phân tích tính riêng hội tụ nhóm và xác minh late join/reconnect từ các sự kiện lifecycle. Fixture tổng hợp chỉ dùng để kiểm tra phép tính.
+- Pilot dùng các browser context tự động và tài khoản thử nghiệm. Bộ dữ liệu lưu mã client giả danh, video công khai, manifest và checksum. Không áp dụng tiêu chí consent của nghiên cứu có người tham gia cho pilot này. Cần chốt consent và thời hạn lưu trước khi tuyển người tham gia.

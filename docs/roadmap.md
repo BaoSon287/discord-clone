@@ -30,7 +30,7 @@
 | Database | PostgreSQL + Prisma | Keep provider and existing migrations |
 | CI | Backend, frontend and security checks reported SUCCESS after PR #64 | Verify on current `main` |
 | Agent guidance | Root `AGENTS.md`, architecture documentation | Link approved SRS/roadmap when docs are committed |
-| Core Discord features | SRV-1 through CHAT-4 are merged. VOICE-5 is on its feature branch. Watch Party is planned. | Verify VOICE-5 before WATCH-6 |
+| Core Discord features | SRV-1 through WATCH-6 are merged. LiveKit Cloud acceptance is pending. | Use WATCH-6 as the pilot baseline |
 
 ### Preparation gate — DOC-0: Review persistence safety
 
@@ -195,6 +195,8 @@
 
 **Research question:** how accurately and quickly can clients converge to shared playback under variable network conditions using event synchronization and periodic correction?
 
+**Slice 7 pilot:** the merged Hard Seek strategy is evaluated with real YouTube IFrames and local LiveKit on one host. The [protocol](research/experiments/slice-7-protocol.md) defines the repetitions and convergence window. The [pilot report](research/experiments/slice-7-pilot/README.md) links the raw data, analysis and figures. The broader strategy comparison and multi-host validation remain future work.
+
 **Instrument before experiments**
 - Log pseudonymous `clientId`, session/room revision, action, client/server timestamps, player position, expected position, `driftMs`, `syncMethod`, `rttMs`, reconnect/convergence event; export CSV/JSON.
 - Define precisely how expected position is calculated from authoritative room state and server time, what constitutes convergence, and how clock offset/measurement error is handled.
@@ -236,7 +238,7 @@
 | OPEN-06 | Upload scanning/object-storage/signed URLs/cleanup grace | Phase 2 | Defer; enforce security before any upload ships |
 | OPEN-07 | Group DM creator replacement | Phase 2 | Defer |
 | OPEN-08 [DECIDED] | Empty Watch Party pauses and retains the position for five minutes | WATCH-6 | Approved for MVP |
-| OPEN-10 | Experiment repetition counts, drift baseline, exact success thresholds | NCKH-7 | Define in research protocol before experiments |
+| OPEN-10 | Experiment repetition counts, drift baseline, exact success thresholds | NCKH-7 | Pilot protocol fixed. Full study thresholds and statistical power remain open. |
 | REVIEW-13 | FK delete actions use RESTRICT for User references and CASCADE for Server-owned children | Production migration / later server lifecycle | VERIFIED on test and development. Review production and soft-delete impact separately. |
 
 ## 7. Slice 1 implementation and verification
