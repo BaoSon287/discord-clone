@@ -28,7 +28,7 @@ export class VoiceRepository {
     const membership = await findServerActor(db, serverId, userId);
     if (!membership) return null;
     const user = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { username: true } });
-    return { id: membership.id, username: user.username };
+    return { id: membership.id, role: membership.role, username: user.username };
   }
 
   withServerLock<T>(serverId: string, work: (db: Prisma.TransactionClient, exists: boolean) => Promise<T>) {

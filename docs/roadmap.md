@@ -173,21 +173,19 @@
 **User outcome:** authorized members in one VOICE channel watch the same embeddable YouTube video together.
 
 **In scope**
-- Embedded player with input by YouTube URL; no media download/re-stream from backend.
-- Authoritative room state: `videoId`, playback position, `isPlaying`, server timestamp, increasing revision, active host and queue.
-- Permissions to start using `USE_ACTIVITIES`; modes Everyone Controls and Only Host; local-only deviation + Sync button when locked.
-- Shared Play/Pause/Seek, queue add/reorder/remove, next video; host handover: earliest-joined Moderator, else earliest participant.
-- Join-late and reconnect align to latest state; stale/duplicate commands cannot overwrite newer revision.
-- Handle browser autoplay restrictions and unembeddable YouTube videos as nonfatal errors.
-- 3-second heartbeat and 1.5-second correction threshold as initial, changeable research parameters.
-- Keep empty-party state for five minutes before cleanup; **OPEN-08:** whether logical playback time advances while empty must be settled.
+- One Watch Party per VOICE Channel and one embeddable YouTube video at a time. Player uses the YouTube IFrame API.
+- In-memory authoritative state, revision, command deduplication, server anchor and reconnect snapshot. Backend restart ends the party.
+- Everyone Controls allows authorized Watch participants to Play/Pause/Seek. Check current membership, ban, VoiceSession generation and LiveKit ACTIVE presence on join, commands and sync.
+- Host can manually replace the video or end the party. On explicit departure or revocation, elect the earliest eligible Moderator, else earliest eligible participant. Owner/Admin have no special priority. A transient loss gives at most 30 seconds after detection.
+- Heartbeat every 3 seconds, hard seek above 1.5 seconds, and pause/retain an empty party for five minutes. Handle browser autoplay, buffering and embed errors without affecting Voice.
+- Local study capture and CSV/JSON export with pseudonymous run/client identifiers.
 
 **Acceptance**
-- Two or more clients observe a consistent video/queue after state changes.
-- Late join and reconnect recover authoritative video and position.
-- Simulated out-of-order/duplicate commands are rejected deterministically.
-- Permission mode changes correctly gate shared-room operations.
-- No backend streaming or storage of YouTube media.
+- Late join and reconnect converge to the current video, play state and revision.
+- Duplicate/stale actions and old party IDs cannot overwrite the current state.
+- Revoked members, inactive participants and stale VoiceSessions cannot control or sync playback.
+
+**DEFERRED:** Queue, queue auto-advance, Host-only mode, dynamic `USE_ACTIVITIES` permissions, playback-rate-based synchronization, multi-instance operation and persistence across restart.
 
 **Dependencies:** VOICE-5, CHAT-4 transport patterns, member/channel authorization.
 
@@ -237,7 +235,7 @@
 | OPEN-05 | Thread auto-archive defaults | Phase 2 | Defer |
 | OPEN-06 | Upload scanning/object-storage/signed URLs/cleanup grace | Phase 2 | Defer; enforce security before any upload ships |
 | OPEN-07 | Group DM creator replacement | Phase 2 | Defer |
-| OPEN-08 | Empty Watch Party: advance or pause logical playback during five-minute grace | WATCH-6 | Obtain owner decision |
+| OPEN-08 [DECIDED] | Empty Watch Party pauses and retains the position for five minutes | WATCH-6 | Approved for MVP |
 | OPEN-10 | Experiment repetition counts, drift baseline, exact success thresholds | NCKH-7 | Define in research protocol before experiments |
 | REVIEW-13 | FK delete actions use RESTRICT for User references and CASCADE for Server-owned children | Production migration / later server lifecycle | VERIFIED on test and development. Review production and soft-delete impact separately. |
 

@@ -1,4 +1,4 @@
-import type { ChatClientEvents, ChatServerEvents, Message, MessageChannel } from "@discord-clone/shared";
+import type { ChatClientEvents, ChatServerEvents, Message, MessageChannel, WatchClientEvents, WatchServerEvents } from "@discord-clone/shared";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -11,6 +11,9 @@ import { RealtimeAccess } from "../messages/realtime-access.js";
 import type { VoiceProvider } from "../voice/livekit.adapter.js";
 import { VoiceRepository } from "../voice/voice.repository.js";
 import { VoiceService } from "../voice/voice.service.js";
+import { WatchAccess } from "../watch/watch-access.js";
+import { WatchService } from "../watch/watch.service.js";
+import { attachWatchSocket } from "../watch/watch.socket.js";
 import type { ServerSummary, ServerTemplate } from "@discord-clone/shared";
 import { PrismaPg } from "@prisma/adapter-pg";
 import request from "supertest";
@@ -721,6 +724,7 @@ describeWithPostgres("server PostgreSQL integration", () => {
     const session = () => prisma.voiceSession.findUnique({ where: { userId: otherUserId } });
 
     beforeEach(async () => {
+      vi.stubEnv("JWT_SECRET", "isolated-voice-and-watch-integration-signing-key");
       now = Date.now();
       expiry = now + 3_600_000;
       server = await new ServerService(repository, () => "VoiceTest001").create(ownerId, { templateKey: "GAMING", name: "Voice tests" });
@@ -735,6 +739,8 @@ describeWithPostgres("server PostgreSQL integration", () => {
       service = new VoiceService(new VoiceRepository(prisma), provider, () => now);
       app = createApp({ voice: service });
     });
+
+    afterEach(() => vi.unstubAllEnvs());
 
     it("scopes JWT, strict payload, membership, Server and VOICE type and disables token caching", async () => {
       const url = endpoint(channel().channelId);
@@ -759,6 +765,56 @@ describeWithPostgres("server PostgreSQL integration", () => {
       expect(await session()).toBeNull();
       await prisma.serverMembership.delete({ where: { serverId_userId: { serverId: server.id, userId: otherUserId } } });
       await request(app).post(url).set("Authorization", authorization).expect(404);
+    });
+
+    it.each(["leave", "kick", "ban"] as const)("revokes connected Watch sockets after membership %s", async (action) => {
+      const order = new RealtimeAccess();
+      const watch = new WatchService(new WatchAccess(new VoiceRepository(prisma), provider, () => now), order, () => now);
+      const application = createApp({ voice: service, watch, realtimeAccess: order });
+      const http = createServer(application);
+      const transport = attachMessageSocket(http, new MessageRepository(), order, "http://localhost:5173");
+      attachWatchSocket(transport, watch);
+      const revokeChat = order.onRevoked;
+      order.onRevoked = (serverId, userId) => {
+        revokeChat?.(serverId, userId);
+        watch.revokeUser(serverId, userId);
+      };
+      const ticket = await service.join(otherUserId, expiry, channel());
+      const stored = (await session())!;
+      const target = { ...channel(), voiceSessionId: ticket.sessionId };
+      const path = `/api/servers/${server.id}/channels/${channel().channelId}/watch-party?voiceSessionId=${ticket.sessionId}`;
+      await new Promise<void>((resolve) => http.listen(0, "127.0.0.1", resolve));
+      const socket: Socket<WatchServerEvents, WatchClientEvents> = io(`http://127.0.0.1:${(http.address() as AddressInfo).port}`, {
+        auth: { token: createAccessToken(otherUserId) }, reconnection: false, transports: ["websocket"], timeout: 1_000
+      });
+      try {
+        await new Promise<void>((resolve, reject) => { socket.once("connect", resolve); socket.once("connect_error", reject); });
+        await request(application).get(path).set("Authorization", headers(otherUserId)).expect(409);
+        vi.mocked(provider.participant).mockResolvedValue({ identity: stored.participantIdentity, active: true });
+        const joined = await socket.timeout(1_000).emitWithAck("watch:join", { ...target, videoId: "M7lc1UVf-VE" });
+        if (!joined.ok || !joined.data) throw new Error("Expected an authorized Watch Party");
+        expect(joined.data.hostId).toBe(otherUserId);
+        await request(application).get(path).set("Authorization", headers(otherUserId)).expect(200);
+        const revoked = vi.fn();
+        socket.on("watch:accessRevoked", revoked);
+        const memberPath = `/api/servers/${server.id}/members/${stored.membershipId}`;
+        const removal = action === "leave" ? request(application).delete(`/api/servers/${server.id}/members/me`)
+          : action === "ban" ? request(application).post(`${memberPath}/ban`) : request(application).delete(memberPath);
+        await removal.set("Authorization", headers(action === "leave" ? otherUserId : ownerId)).expect(200);
+        await vi.waitFor(() => expect(revoked).toHaveBeenCalledWith(expect.objectContaining({ code: "WATCH_UNAVAILABLE" })));
+        expect(await socket.timeout(1_000).emitWithAck("watch:command", {
+          action: "PLAY", partyId: joined.data.partyId, expectedRevision: joined.data.revision, commandId: randomUUID()
+        })).toMatchObject({ ok: false, error: { code: "WATCH_UNAVAILABLE" } });
+        await request(application).get(path).set("Authorization", headers(otherUserId)).expect(404);
+        if (action !== "ban") {
+          await prisma.serverMembership.create({ data: { serverId: server.id, userId: otherUserId, role: "MEMBER" } });
+        }
+        expect(await socket.timeout(1_000).emitWithAck("watch:join", target))
+          .toMatchObject({ ok: false, error: { code: "WATCH_UNAVAILABLE" } });
+      } finally {
+        socket.disconnect();
+        await transport.close();
+      }
     });
 
     it("serializes concurrent tabs, switch and stale leave; checks membership for resumed tickets", async () => {

@@ -23,6 +23,7 @@ function snapshot(room: Room) {
 export function useVoiceRoom(token: string, serverId: string, channelId: string) {
   const [attempt, setAttempt] = useState(0);
   const [phase, setPhase] = useState<Phase>("connecting");
+  const [watchSessionId, setWatchSessionId] = useState<string>();
   const [people, setPeople] = useState<ReturnType<typeof snapshot>>([]);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -55,6 +56,7 @@ export function useVoiceRoom(token: string, serverId: string, channelId: string)
     function stop() {
       if (closed) return;
       setPhase("disconnected");
+      setWatchSessionId(undefined);
       setPeople([]);
       void close().catch(() => {
         if (controls.current?.room === room) setNotice("Chưa xác nhận được thao tác rời phòng. Máy chủ sẽ thử lại.");
@@ -78,6 +80,7 @@ export function useVoiceRoom(token: string, serverId: string, channelId: string)
       clearTimeout(reconnectTimer);
       reconnectTimer = undefined;
       setPhase("connected");
+      setWatchSessionId(sessionId);
       refresh();
     }
 
@@ -104,6 +107,7 @@ export function useVoiceRoom(token: string, serverId: string, channelId: string)
       void close().catch(() => undefined);
       setPeople([]);
       setPhase("error");
+      setWatchSessionId(undefined);
       setNotice("Không thể kết nối kênh thoại. Hãy kiểm tra kết nối và quyền truy cập rồi thử lại.");
     }
 
@@ -130,6 +134,7 @@ export function useVoiceRoom(token: string, serverId: string, channelId: string)
     transition = transition.then(async () => {
       if (closed) return;
       setPhase("connecting");
+      setWatchSessionId(undefined);
       setNotice("");
       setBusy(false);
       setPeople([]);
@@ -168,6 +173,7 @@ export function useVoiceRoom(token: string, serverId: string, channelId: string)
     const current = controls.current;
     if (!current) return;
     setPhase("disconnected");
+    setWatchSessionId(undefined);
     setPeople([]);
     void current.stop().catch(() => {
       if (controls.current === current) setNotice("Chưa xác nhận được thao tác rời phòng. Máy chủ sẽ thử lại.");
@@ -181,5 +187,5 @@ export function useVoiceRoom(token: string, serverId: string, channelId: string)
     });
   }
 
-  return { phase, people, notice, busy, audioBlocked, toggle, startAudio, leave, retry: () => setAttempt((value) => value + 1) };
+  return { phase, watchSessionId, people, notice, busy, audioBlocked, toggle, startAudio, leave, retry: () => setAttempt((value) => value + 1) };
 }

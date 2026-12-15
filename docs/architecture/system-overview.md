@@ -1,6 +1,6 @@
 # Kiến trúc hệ thống: hiện tại và dự kiến
 
-**Trạng thái:** SRV-1 đến CHAT-4 đã merge vào `main` qua PR #65–#68. Migration MEM-2 và CHAT-4 đã áp dụng trên PostgreSQL test riêng và development local. VOICE-5 đang ở nhánh feature, chờ nghiệm thu Cloud.
+**Trạng thái:** SRV-1 đến VOICE-5 đã merge vào `main` qua PR #65–#69. Migration VOICE-5 đã áp dụng trên PostgreSQL test riêng và development local. WATCH-6 ở nhánh feature. LiveKit Cloud acceptance còn chờ.
 
 ## 1. Phần đã có trong mã nguồn
 
@@ -31,7 +31,7 @@ flowchart LR
 | điều hướng | path khác | chuyển về `/` | SOURCE-VERIFIED |
 
 - Đăng nhập lưu `accessToken` trong `sessionStorage`. `ProtectedRoute` gọi `/api/auth/me` trước khi render route bảo vệ. Logout xoá token và mã mời tạm của tab. Luồng login từ invite chỉ quay lại route nội bộ `/invite`.
-- UI có server list, wizard tạo Server ba bước, server bar, Channel sidebar, chat cho TEXT Channel và LiveKit cho VOICE Channel trên nhánh VOICE-5. YouTube ở trạng thái kế hoạch.
+- UI có server list, wizard tạo Server ba bước, server bar, Channel sidebar, chat cho TEXT Channel và LiveKit cho VOICE Channel. Nhánh WATCH-6 thêm trình phát YouTube vào bảng Voice.
 - Component test dùng Vitest và React Testing Library cho wizard, chuyển trang sau khi tạo, trạng thái danh sách và thứ tự Category/Channel.
 
 ### Backend
@@ -138,7 +138,7 @@ flowchart LR
 | Socket.IO và TEXT chat | PR #68 | MERGED, single instance |
 | Presence, DM và message editing | #18–#27 | DEFERRED |
 | LiveKit voice/video | VOICE-5 | Có source trên nhánh feature, chờ nghiệm thu Cloud |
-| YouTube Watch Together | #37–#45 | PLANNED; chưa có IFrame integration/protocol |
+| YouTube Watch Party | #37–#45 | MVP trên nhánh Slice 6. Queue, auto-advance, Host-only và quyền hoạt động động được hoãn |
 | Redis | hướng thiết kế trong #38 | PLANNED; chưa có dependency/config |
 | Đánh giá NCKH | #46–#52 | PLANNED; mới có phương pháp và mẫu dữ liệu |
 
@@ -146,7 +146,7 @@ flowchart LR
 
 Express VOICE-5 cấp ticket LiveKit cho một phòng từ cặp Server/Channel UUID. Hai route bearer JWT là `POST /api/servers/:serverId/channels/:channelId/voice/session` và `DELETE /api/voice/sessions/:sessionId`. `POST /api/livekit/webhook` kiểm tra chữ ký trên raw body. Webhook kích hoạt đối chiếu identity với dữ liệu phiên và RoomService. Mỗi user có một phiên logic và mỗi phiên có một LiveKit identity ngẫu nhiên riêng. Reconnect dùng lại identity của phiên hiện hành. Tab được backend xử lý sau thay phiên trước. SDK LiveKit vận chuyển media và cung cấp danh sách participant trong phòng.
 
-Backend cấp ticket ban đầu tối đa 60 giây và kiểm tra hạn JWT ứng dụng khi cấp lại. Hết hạn JWT hoặc mất membership làm phiên bị thu hồi khi reconciliation chạy. Cloud dùng cutoff thu hồi tường minh. Self-host có cửa sổ tái vào bằng token đã phát. Sau lỗi RoomService, backend giữ trạng thái chờ thu hồi trong PostgreSQL và thử lại. Watch Party sẽ có state và events riêng trên Socket.IO.
+Backend cấp ticket ban đầu tối đa 60 giây và kiểm tra hạn JWT ứng dụng khi cấp lại. Hết hạn JWT hoặc mất membership làm phiên bị thu hồi khi reconciliation chạy. Cloud dùng cutoff thu hồi tường minh. Self-host có cửa sổ tái vào bằng token đã phát. Sau lỗi RoomService, backend giữ trạng thái chờ thu hồi trong PostgreSQL và thử lại. Watch Party dùng state trong RAM và sự kiện riêng trên cùng Socket.IO server.
 
 - Browser walkthrough local ngày 24/11/2026 PASS với cả sáu template, sidebar, chuyển server và membership scope. Chưa có Playwright E2E.
 - Frontend lưu bearer token trong JavaScript storage, nên hậu quả XSS có thể gồm đánh cắp token; chưa có CSP và cơ chế thu hồi.
@@ -154,4 +154,12 @@ Backend cấp ticket ban đầu tối đa 60 giây và kiểm tra hạn JWT ứn
 - Lỗi server được `console.error`; cần rà soát logging trước production để tránh lộ dữ liệu ngữ cảnh.
 - CORS hiện chỉ nhận một origin; cấu hình production chưa có.
 - Migration và constraint chỉ được xác minh trên database test riêng và development local; production database chưa được truy cập hoặc thay đổi.
-- Đồng bộ YouTube, latency và voice/video chưa thể đo vì tính năng chưa được triển khai.
+- Nhánh WATCH-6 cung cấp phép đo cục bộ. Benchmark đồng bộ và nghiệm thu LiveKit Cloud vẫn chưa thực hiện.
+
+## 5. WATCH-6 — Xem YouTube cùng nhau
+
+- Module `server/src/modules/watch` giữ trạng thái có thẩm quyền theo VOICE Channel trong RAM. Restart kết thúc party. PostgreSQL tiếp tục quản lý membership, ban, Channel và VoiceSession theo schema hiện có.
+- `GET /api/servers/:serverId/channels/:channelId/watch-party?voiceSessionId=…` đọc snapshot đã kiểm tra quyền. `watch:join` chỉ tạo khi truyền video ID hợp lệ và chưa có party. Kết nối lại dùng join/sync để lấy snapshot. Event `watch:leave` rời Watch mà vẫn giữ Voice.
+- `watch:command` nhận PLAY, PAUSE, SEEK, REPLACE_VIDEO và END_PARTY. Hai lệnh cuối dành cho Host. Revision và command ID ngăn ghi đè hoặc áp dụng hai lần. `watch:state` phát thay đổi, `watch:heartbeat` gửi snapshot mỗi 3 giây, `watch:clock` đồng bộ đồng hồ, `watch:ended` báo kết thúc và `watch:accessRevoked` báo mất quyền. `watch:leave` gửi cả `partyId` lẫn `voiceSessionId` để hủy đúng lần resume đang chờ hoặc subscription đã gắn.
+- Kiểm tra LiveKit RoomService trước khi vào hàng xử lý theo Server, sau đó tái kiểm tra membership và thế hệ VoiceSession. Watch dùng tối đa 4 lượt xác minh PostgreSQL và 8 lượt RoomService đồng thời trong một process, dùng chung cho REST, Socket.IO và heartbeat. Quá tải trả `WATCH_BUSY`. Timeout trả lỗi cho caller, còn slot chỉ được giải phóng khi I/O thực sự dừng. Kết quả LiveKit quá 3 giây lúc áp dụng lệnh cần kiểm tra lại. Heartbeat so thứ tự các lần bắt đầu quan sát presence để chỉ áp dụng kết quả mới cho binding hiện hành. Broadcast bỏ qua lần xác minh ACTIVE quá 6 giây. Kick/ban, xóa kênh hoặc chủ động rời Voice thu hồi Watch ngay. Khi phát hiện Host mất kết nối tạm thời, cho Host tối đa 30 giây để trở lại trước khi bầu lại.
+- IFrame phát media trực tiếp. Client dùng server anchor để dự đoán vị trí, lấy mẫu player và hard seek khi lệch quá 1500 ms ở trạng thái ổn định. Controls chung nằm ngoài iframe. Player bị chặn tự phát yêu cầu thao tác người dùng.

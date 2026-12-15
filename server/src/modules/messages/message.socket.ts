@@ -1,4 +1,4 @@
-import type { ChatClientEvents, ChatServerEvents, MessageAck, MessageChannel } from "@discord-clone/shared";
+import type { ChatClientEvents, ChatServerEvents, MessageAck, MessageChannel, WatchClientEvents, WatchServerEvents } from "@discord-clone/shared";
 import { messageChannelSchema, sendMessageSchema } from "@discord-clone/shared";
 import type { Server as HttpServer } from "node:http";
 import { Server, type Socket } from "socket.io";
@@ -9,7 +9,9 @@ import type { MessageRepository } from "./message.repository.js";
 import type { RealtimeAccess } from "./realtime-access.js";
 
 type SocketData = { actorId: string; expiresAt: number; channel?: MessageChannel };
-type ChatSocket = Socket<ChatClientEvents, ChatServerEvents, Record<string, never>, SocketData>;
+type ClientEvents = ChatClientEvents & WatchClientEvents;
+type ServerEvents = ChatServerEvents & WatchServerEvents;
+type ChatSocket = Socket<ClientEvents, ServerEvents, Record<string, never>, SocketData>;
 const uuid = z.uuid();
 const room = ({ serverId, channelId }: MessageChannel) => `chat:${serverId}:${channelId}`;
 const sameChannel = (current: MessageChannel | undefined, channel: MessageChannel) =>
@@ -48,7 +50,7 @@ function revoke(socket: ChatSocket, channel: MessageChannel) {
 }
 
 export function attachMessageSocket(http: HttpServer, messages: MessageRepository, access: RealtimeAccess, origin: string) {
-  const io = new Server<ChatClientEvents, ChatServerEvents, Record<string, never>, SocketData>(http, {
+  const io = new Server<ClientEvents, ServerEvents, Record<string, never>, SocketData>(http, {
     cors: { origin },
     allowRequest: (request, callback) => callback(null, !request.headers.origin || request.headers.origin === origin),
     maxHttpBufferSize: 24 * 1024
