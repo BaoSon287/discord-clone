@@ -293,7 +293,7 @@ function VideoPlayer(props: Props) {
 
   return (
     <>
-      <div ref={host} className="aspect-video min-h-[200px] w-full min-w-[200px] bg-black" />
+      <div ref={host} className="aspect-video min-h-[200px] w-full min-w-[200px] overflow-hidden rounded-md bg-black shadow-lg" />
       <p role="status" className="text-sm text-[#b5bac1]">{labels[status]}</p>
       {status === "blocked" && <button type="button" className="self-start rounded bg-[#5865f2] px-3 py-2"
         onClick={() => gesture.current?.()}>Bấm để phát và đồng bộ</button>}

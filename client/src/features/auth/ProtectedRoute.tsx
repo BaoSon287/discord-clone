@@ -1,8 +1,9 @@
+import type { UserDto } from "@discord-clone/shared";
 import { useEffect, useState } from "react";
 import { Navigate, Outlet } from "react-router";
 import { getMe } from "./auth.api";
 
-type AuthStatus = "checking" | "authenticated" | "unauthenticated";
+type AuthStatus = "checking" | UserDto | "unauthenticated";
 
 export default function ProtectedRoute() {
   const [status, setStatus] = useState<AuthStatus>("checking");
@@ -13,8 +14,8 @@ export default function ProtectedRoute() {
     if (!token) return;
 
     getMe(token)
-      .then(() => {
-        if (active) setStatus("authenticated");
+      .then(({ user }) => {
+        if (active) setStatus(user);
       })
       .catch(() => {
         if (active) setStatus("unauthenticated");
@@ -33,5 +34,5 @@ export default function ProtectedRoute() {
       </div>
     );
   }
-  return <Outlet />;
+  return <Outlet context={status} />;
 }

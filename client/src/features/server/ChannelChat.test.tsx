@@ -226,3 +226,31 @@ describe("ChannelChat", () => {
     expect(await screen.findByText("Kênh chưa có tin nhắn.")).toBeTruthy();
   });
 });
+
+it("sends with Enter but preserves Shift+Enter and input method composition", async () => {
+  render(open());
+  await screen.findByText("Kênh chưa có tin nhắn.");
+  const input = screen.getByRole("textbox");
+  fireEvent.change(input, { target: { value: "Chào cả nhóm" } });
+  fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+  fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+  expect(socket.emitWithAck).toHaveBeenCalledTimes(1);
+  socket.emitWithAck.mockResolvedValueOnce({ ok: true, data: message(1, { body: "Chào cả nhóm" }) });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await screen.findByText("Chào cả nhóm");
+  expect(socket.emitWithAck).toHaveBeenCalledTimes(2);
+  expect(socket.emitWithAck).toHaveBeenLastCalledWith("message:send", expect.objectContaining({ body: "Chào cả nhóm" }));
+});
+
+it("shows the channel intro and inserts an emoji into the draft without sending", async () => {
+  render(<ChannelChat token={token} serverId={serverId} channelId={channelId} channelName="general" />);
+  await screen.findByRole("heading", { name: "Chào mừng bạn đến với #general!" });
+  const input = screen.getByPlaceholderText<HTMLTextAreaElement>("Nhắn tin trong #general");
+  fireEvent.change(input, { target: { value: "Xin chào" } });
+  input.setSelectionRange(3, 3);
+  fireEvent.click(screen.getByRole("button", { name: "Biểu cảm" }));
+  fireEvent.click(screen.getByRole("button", { name: "😀" }));
+  expect(input.value).toBe("Xin😀 chào");
+  expect(screen.queryByRole("button", { name: "😀" })).toBeNull();
+  expect(socket.emitWithAck).toHaveBeenCalledTimes(1);
+});

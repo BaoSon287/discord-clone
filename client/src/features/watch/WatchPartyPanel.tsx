@@ -1,12 +1,13 @@
 import { type WatchTarget } from "@discord-clone/shared";
 import { useEffect, useState, type FormEvent } from "react";
+import { Icon } from "../../components/Icons";
 import WatchPlayer from "./WatchPlayer";
 import { useWatchParty } from "./useWatchParty";
 import { watchRunIdPattern, watchRunSources, watchTelemetry, type WatchRunSource } from "./watch-telemetry";
 import { youtubeVideoId } from "./youtube-player";
 
-const button = "min-h-10 rounded bg-[#404249] px-3 py-2 text-sm font-semibold hover:bg-[#4e5058] disabled:opacity-50";
-const input = "min-h-10 min-w-0 rounded bg-[#1e1f22] px-3 py-2 text-sm";
+const button = "secondary-button text-sm disabled:opacity-50";
+const input = "app-input min-h-10 min-w-0 px-3 py-2 text-sm";
 
 function watchUiActor(token: string): string | undefined {
   // The server still authorizes every operation. The decoded ID only selects which controls to display.
@@ -69,23 +70,30 @@ export default function WatchPartyPanel({ token, target, voiceReady }: {
   }
 
   return (
-    <section aria-label="Xem YouTube cùng nhau" className="flex min-w-0 flex-col gap-3 border-t border-[#41434a] pt-4">
-      <h2 className="font-semibold">Xem YouTube cùng nhau</h2>
-      <p role="status" className="text-sm text-[#b5bac1]">
-        {watch.ready ? "Đã nhận trạng thái phòng" : watch.busy ? "Đang đồng bộ…" : state ? "Đang chờ kết nối lại" : "Chưa kết nối phiên xem chung"}
+    <section aria-label="Xem YouTube cùng nhau" className="mt-4 flex min-w-0 flex-col gap-3 rounded-lg border border-white/5 bg-[#191a20] p-3 sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 font-semibold text-[var(--text-strong)]">
+          <span className="grid h-7 w-7 place-items-center rounded bg-red-600 text-white"><Icon name="camera" size={16} /></span>
+          Xem YouTube cùng nhau
+        </h2>
+        {state && <span className="rounded-full bg-[var(--surface-high)] px-2.5 py-1 text-xs text-[var(--text-muted)]">
+          {host ? "Bạn đang chủ trì" : `Chủ trì: ${state.hostName ?? "Đang chọn"}`}
+        </span>}
+      </div>
+      <p role="status" className="text-xs text-[var(--text-muted)]">
+        {watch.ready ? "Đã nhận trạng thái phòng" : watch.busy ? "Đang đồng bộ…" : state ? "Đang chờ kết nối lại" : "Chưa có phiên xem chung"}
       </p>
       {watch.notice && <p role="alert" className="text-sm text-red-300">{watch.notice}</p>}
       {inputError && <p role="alert" className="text-sm text-red-300">{inputError}</p>}
       {state && <>
-        <p className="break-all text-sm">Chủ trì: {state.hostName ?? "Đang chọn người chủ trì"}</p>
         <WatchPlayer key={state.partyId} snapshot={state} active={watch.ready} clock={watch.clock}
           recovery={watch.recovery} alignment={watch.alignment} onProgress={setProgress} telemetry={telemetry} />
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={button} disabled={disabled} onClick={() => watch.command({ action: "PLAY" })}>Phát chung</button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="primary-button text-sm" disabled={disabled} onClick={() => watch.command({ action: "PLAY" })}>Phát chung</button>
           <button type="button" className={button} disabled={disabled} onClick={() => watch.command({ action: "PAUSE" })}>Tạm dừng chung</button>
           <button type="button" className={button} disabled={!voiceReady || watch.busy} onClick={watch.sync}>Đồng bộ lại</button>
           <button type="button" className={button} onClick={watch.leave}>Rời phiên xem</button>
-          {host && <button type="button" className={button} disabled={disabled}
+          {host && <button type="button" className="danger-button text-sm" disabled={disabled}
             onClick={() => watch.command({ action: "END_PARTY" })}>Kết thúc phiên xem</button>}
         </div>
         <label className="flex min-w-0 flex-col gap-1 text-sm">
@@ -104,13 +112,14 @@ export default function WatchPartyPanel({ token, target, voiceReady }: {
           <button type="submit" className={button} disabled={disabled}>Tua đến vị trí</button>
         </form>
       </>}
-      {(!state || host) && <form onSubmit={loadVideo} className="flex flex-wrap items-end gap-2">
-        <label className="flex min-w-0 grow basis-40 flex-col gap-1 text-sm">
+      {(!state || host) && <form onSubmit={loadVideo} className="flex flex-wrap items-end gap-2 rounded-md bg-white/5 p-3">
+        <label className="flex min-w-0 grow basis-48 flex-col gap-1 text-xs font-semibold uppercase text-[var(--text-muted)]">
           Link hoặc mã video YouTube
           <input className={input} type="text" value={video} disabled={!voiceReady} required
+            placeholder="Dán liên kết YouTube"
             onChange={(event) => setVideo(event.target.value)} />
         </label>
-        <button type="submit" className={button} disabled={state ? disabled : !voiceReady || watch.busy}>
+        <button type="submit" className="primary-button text-sm" disabled={state ? disabled : !voiceReady || watch.busy}>
           {state ? "Đổi video" : "Bắt đầu xem chung"}
         </button>
         {!state && <button type="button" className={button} disabled={!voiceReady || watch.busy}
