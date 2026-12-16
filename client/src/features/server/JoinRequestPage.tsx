@@ -1,6 +1,8 @@
 import type { JoinRequestResponse } from "@discord-clone/shared";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
+import { AuthShell } from "../../components/AuthShell";
+import { Avatar } from "../../components/AppShell";
 import { getOwnJoinRequest } from "./membership.api";
 
 export default function JoinRequestPage() {
@@ -21,15 +23,17 @@ export default function JoinRequestPage() {
   }, [token, requestId, refresh]);
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#1e1f22] p-6 text-white">
-      <div className="w-full max-w-md space-y-4 rounded-xl bg-[#313338] p-6">
-        <h1 className="text-2xl font-bold">Yêu cầu tham gia</h1>
+    <AuthShell title="Yêu cầu tham gia" subtitle="Theo dõi trạng thái xét duyệt của server.">
+      <div className="space-y-4">
         {error ? <p role="alert" className="text-red-300">{error}</p> : request?.requestId.toLowerCase() !== requestId.toLowerCase() ? <p role="status">Đang tải yêu cầu...</p> : (
           <>
-            {request.server.imageUrl && <img className="h-12 w-12 rounded-full" src={request.server.imageUrl} alt="" />}
-            <h2 className="text-lg font-semibold">{request.server.name}</h2>
-            <p>{request.status === "PENDING" ? "Đang chờ duyệt" : request.status === "REJECTED" ? "Yêu cầu bị từ chối" : "Yêu cầu đã được duyệt"}</p>
-            {request.status === "APPROVED" && request.serverId && <Link to={`/servers/${request.serverId}`}>Mở server</Link>}
+            <div className="flex items-center gap-3 rounded-md bg-[var(--surface-low)] p-3">
+              <Avatar name={request.server.name} src={request.server.imageUrl} size="lg" />
+              <div className="min-w-0"><h2 className="wrap-anywhere text-lg font-semibold">{request.server.name}</h2>
+                <p className="text-sm text-[var(--text-muted)]">{request.status === "PENDING" ? "Đang chờ duyệt" : request.status === "REJECTED" ? "Yêu cầu bị từ chối" : "Yêu cầu đã được duyệt"}</p>
+              </div>
+            </div>
+            {request.status === "APPROVED" && request.serverId && <Link className="primary-button inline-flex items-center" to={`/servers/${request.serverId}`}>Mở server</Link>}
           </>
         )}
         <div className="flex gap-4 text-sm text-[#a9b2ff]">
@@ -37,6 +41,6 @@ export default function JoinRequestPage() {
           <Link to="/app">Về trang chủ</Link>
         </div>
       </div>
-    </main>
+    </AuthShell>
   );
 }

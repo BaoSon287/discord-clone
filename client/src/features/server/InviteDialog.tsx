@@ -64,7 +64,7 @@ export default function InviteDialog({ serverId, token, onClose }: {
         <div className="space-y-3">
           <label className="block text-sm">Link mời
             <input readOnly value={link} onFocus={(event) => event.currentTarget.select()}
-              className="mt-1 w-full rounded bg-[#1e1f22] px-3 py-2" />
+              className="app-input mt-1 px-3 py-2" />
           </label>
           <div className="flex gap-2">
             <button className={actionButton} onClick={copy}>Sao chép link</button>

@@ -4,12 +4,15 @@ import {
 } from "@discord-clone/shared";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { io, type Socket } from "socket.io-client";
+import { Menu } from "../../components/Menu";
+import { Avatar } from "../../components/AppShell";
+import { Icon } from "../../components/Icons";
 import { API_URL, ApiError, apiRequest } from "../../services/apiClient";
 
 type ChatSocket = Socket<ChatServerEvents, ChatClientEvents>;
 type Pending = { input: SendMessage; error?: string };
 type Phase = "loading" | "ready" | "offline" | "error" | "revoked";
-type Props = { token: string; serverId: string; channelId: string };
+type Props = { channelName?: string; token: string; serverId: string; channelId: string };
 const ACK_TIMEOUT = 5000;
 const RECONCILE_INTERVAL = 10_000;
 
@@ -39,8 +42,10 @@ function history({ token, serverId, channelId }: Props, query: Record<string, st
   });
 }
 
-export default function ChannelChat({ token, serverId, channelId }: Props) {
+export default function ChannelChat({ token, serverId, channelId, channelName }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const [copied, setCopied] = useState("");
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<Pending[]>([]);
   const [phase, setPhase] = useState<Phase>("loading");
@@ -304,6 +309,28 @@ export default function ChannelChat({ token, serverId, channelId }: Props) {
     };
   }, [token, serverId, channelId]);
 
+  function insert(text: string) {
+    const input = editor.current;
+    if (!input) return;
+    const start = input.selectionStart;
+    const next = draft.slice(0, start) + text + draft.slice(input.selectionEnd);
+    if ([...next].length > 2000) return;
+    setDraft(next);
+    requestAnimationFrame(() => {
+      input.focus();
+      input.setSelectionRange(start + text.length, start + text.length);
+    });
+  }
+
+  async function copy(message: Message) {
+    try {
+      await navigator.clipboard.writeText(message.body);
+      setCopied(message.id);
+    } catch {
+      setError("Không thể sao chép. Hãy chọn nội dung tin nhắn để sao chép thủ công.");
+    }
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (phase !== "ready" || !messageBodySchema.safeParse(draft).success) return;
@@ -313,44 +340,85 @@ export default function ChannelChat({ token, serverId, channelId }: Props) {
   }
 
   return (
-    <section aria-label="Tin nhắn" className="flex min-h-0 flex-1 flex-col gap-2 p-3 lg:gap-3 lg:p-5">
-      <div className="max-h-[35%] shrink-0 space-y-2 overflow-y-auto empty:hidden">
-        {phase === "loading" && <p role="status">Đang đồng bộ tin nhắn...</p>}
-        {phase === "offline" && <p role="status">Mất kết nối. Đang kết nối lại...</p>}
-        {phase === "revoked" && <p role="alert">Bạn không còn quyền truy cập kênh này.</p>}
-        {error && <p role="alert">{error}</p>}
-        {phase === "error" && <button type="button" className="block underline" onClick={() => actions.current?.retry()}>Thử đồng bộ lại</button>}
-        {olderCursor && <button type="button" className="block underline disabled:opacity-50" disabled={phase !== "ready" || loadingOlder}
+    <section aria-label="Tin nhắn" className="relative flex min-h-0 flex-1 flex-col bg-[var(--surface)]">
+      <div className="mx-4 mt-2 max-h-[35%] shrink-0 space-y-2 overflow-y-auto empty:hidden">
+        {phase === "loading" && <p role="status" className="status-banner">Đang đồng bộ tin nhắn...</p>}
+        {phase === "offline" && <p role="status" className="status-banner border-amber-400/30 text-amber-200">Mất kết nối. Đang kết nối lại...</p>}
+        {phase === "revoked" && <p role="alert" className="status-banner border-red-400/30 text-red-300">Bạn không còn quyền truy cập kênh này.</p>}
+        {error && <p role="alert" className="status-banner border-red-400/30 text-red-300">{error}</p>}
+        {phase === "error" && <button type="button" className="secondary-button block" onClick={() => actions.current?.retry()}>Thử đồng bộ lại</button>}
+        {olderCursor && <button type="button" className="secondary-button block disabled:opacity-50" disabled={phase !== "ready" || loadingOlder}
           onClick={() => {
             followLatest.current = false;
             actions.current?.older(olderCursor);
           }}>{loadingOlder ? "Đang tải..." : "Tải tin nhắn cũ"}</button>}
-        {phase === "ready" && messages.length === 0 && <p className="text-[#b5bac1]">Kênh chưa có tin nhắn.</p>}
+        {phase === "ready" && !channelName && messages.length === 0 && <p className="status-banner">Kênh chưa có tin nhắn.</p>}
       </div>
       <ol ref={list} tabIndex={0} aria-label="Lịch sử tin nhắn" onScroll={(event) => {
         const { scrollTop, scrollHeight, clientHeight } = event.currentTarget;
         followLatest.current = scrollHeight - scrollTop - clientHeight < 40;
-      }} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#5865f2]">
-        {messages.map((message) => <li key={message.id} className="flex gap-3">
-          {message.author.avatarUrl ? <img src={message.author.avatarUrl} alt="" className="h-9 w-9 rounded-full object-cover" />
-            : <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#5865f2]">{message.author.username[0]}</span>}
-          <div className="min-w-0 wrap-anywhere"><strong>{message.author.username}</strong>{" "}
-            <time dateTime={message.createdAt} className="text-sm text-[#b5bac1]">{new Date(message.createdAt).toLocaleString()}</time>
-            <p className="whitespace-pre-wrap break-words">{message.body}</p>
-          </div>
-        </li>)}
-        {pending.map(({ input, error: sendError }) => <li key={input.clientMessageId} className="min-w-0 wrap-anywhere text-[#b5bac1]">
-          <p className="whitespace-pre-wrap break-words">{input.body}</p>
-          {sendError ? <><p role="alert">{sendError}</p><button type="button" className="underline disabled:opacity-50"
+      }} className="chat-log">
+        {channelName && !olderCursor && phase === "ready" && <li className="channel-intro">
+          <span><Icon name="hash" size={46} /></span>
+          <h2>Chào mừng bạn đến với #{channelName}!</h2>
+          <p>Đây là nơi bắt đầu của kênh #{channelName}.</p>
+        </li>}
+        {messages.map((message, index) => {
+          const previous = messages[index - 1];
+          const date = new Date(message.createdAt);
+          const dayStart = !previous || date.toDateString() !== new Date(previous.createdAt).toDateString();
+          const time = date.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+          const grouped = Boolean(!dayStart && previous && previous.author.id === message.author.id
+            && new Date(message.createdAt).getTime() - new Date(previous.createdAt).getTime() < 5 * 60_000);
+          return <li key={message.id}>
+            {dayStart && <div className="date-rule">{date.toLocaleDateString("vi-VN", { dateStyle: "long" })}</div>}
+            <div className={`message-row ${grouped ? "grouped" : ""}`} onMouseLeave={() => setCopied("")}>
+              <div className="message-avatar">
+                {grouped ? <time dateTime={message.createdAt}>{time}</time>
+                  : <Avatar name={message.author.username} src={message.author.avatarUrl} />}
+              </div>
+              <div className="min-w-0 flex-1 wrap-anywhere">
+                {!grouped && <div className="message-heading">
+                  <strong>{message.author.username}</strong>
+                  <time dateTime={message.createdAt} title={date.toLocaleString("vi-VN")}>{time}</time>
+                </div>}
+                <p className="whitespace-pre-wrap">{message.body}</p>
+              </div>
+              <div className="message-tools">
+                <button type="button" className="icon-button" title="Sao chép tin nhắn" aria-label="Sao chép tin nhắn"
+                  onClick={() => void copy(message)}><Icon name={copied === message.id ? "check" : "copy"} size={17} /></button>
+              </div>
+            </div>
+          </li>;
+        })}
+        {pending.map(({ input, error: sendError }) => <li key={input.clientMessageId} className="mx-4 min-w-0 wrap-anywhere px-14 py-1 text-[var(--text-muted)] opacity-80">
+          <p className="whitespace-pre-wrap break-words leading-[1.35]">{input.body}</p>
+          {sendError ? <><p role="alert" className="text-sm text-red-300">{sendError}</p><button type="button" className="text-sm underline disabled:opacity-50"
             disabled={phase !== "ready"} onClick={() => actions.current?.send(input)}>Gửi lại</button></> : <p role="status">Đang gửi...</p>}
         </li>)}
       </ol>
-      {phase !== "revoked" && <form onSubmit={submit} className="flex shrink-0 items-end gap-2 lg:gap-3">
-        <textarea aria-label="Nội dung tin nhắn" value={draft} rows={2}
+      {phase !== "revoked" && <form onSubmit={submit} className="composer">
+        <Menu label="Chèn vào tin nhắn" above trigger={<Icon name="plus" size={23} />}>
+          <button type="button" onClick={() => insert("\n")}>Xuống dòng <kbd>Shift + Enter</kbd></button>
+          {channelName && <button type="button" onClick={() => insert("#" + channelName + " ")}>Chèn tên kênh <Icon name="hash" size={16} /></button>}
+        </Menu>
+        <textarea ref={editor} aria-label="Nội dung tin nhắn" placeholder={channelName ? `Nhắn tin trong #${channelName}` : "Nhắn tin trong kênh"} value={draft} rows={1}
           onChange={(event) => setDraft([...event.target.value].slice(0, 2000).join(""))}
-          className="min-w-0 flex-1 resize-none rounded bg-[#383a40] p-2 lg:p-3" />
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
+          className="min-h-11 min-w-0 flex-1 resize-none bg-transparent px-2 py-3 leading-5 text-[var(--text-strong)] outline-none placeholder:text-[var(--text-muted)]" />
+        <Menu label="Biểu cảm" align="end" above trigger={<Icon name="smile" size={23} />}>
+          <div className="emojis">
+            {Array.from("😀😂😍🥳😎😭🥺😅🤔🫡👍👏🙌🔥💜🎮🚀🎉👀💯").map((emoji) =>
+              <button type="button" key={emoji} onClick={() => insert(emoji)}>{emoji}</button>)}
+          </div>
+        </Menu>
         <button type="submit" disabled={phase !== "ready" || !messageBodySchema.safeParse(draft).success}
-          className="min-h-11 shrink-0 rounded bg-[#5865f2] px-4 py-2 font-semibold disabled:opacity-50 lg:min-h-0">Gửi</button>
+          className="icon-button text-[var(--text)] disabled:opacity-40" aria-label="Gửi" title="Gửi"><Icon name="send" size={19} /></button>
       </form>}
     </section>
   );

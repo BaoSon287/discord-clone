@@ -5,6 +5,8 @@ import { BrowserRouter } from "react-router";
 import App from "./app/App";
 import "./index.css";
 
+document.documentElement.dataset.theme = localStorage.getItem("appearance") === "ash" ? "ash" : "dark";
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <BrowserRouter>

@@ -34,7 +34,7 @@ export default function ChannelLayoutDialog({ action, busy, error, onClose, onSu
         {deleting ? <p>Bạn có muốn xóa “{action.name}”?</p> : (
           <label className="block">
             Tên {action.kind === "category" ? "danh mục" : "kênh"}
-            <input className="mt-1 block w-full rounded bg-[#1e1f22] px-3 py-2" value={name}
+            <input className="app-input mt-1 block px-3 py-2" value={name}
               onChange={(event) => { setName(event.target.value); setTouched(true); }}
               onBlur={() => setTouched(true)} aria-invalid={Boolean(nameError)}
               aria-describedby={nameError ? errorId : undefined} required disabled={busy} />
@@ -44,7 +44,7 @@ export default function ChannelLayoutDialog({ action, busy, error, onClose, onSu
         {action.kind === "channel" && !action.item && (
           <label className="block">
             Loại kênh
-            <select className="mt-1 block w-full rounded bg-[#1e1f22] px-3 py-2" value={type}
+            <select className="app-input mt-1 block px-3 py-2" value={type}
               onChange={(event) => setType(event.target.value === "VOICE" ? "VOICE" : "TEXT")} disabled={busy}>
               <option value="TEXT">Văn bản (TEXT)</option>
               <option value="VOICE">Thoại (VOICE)</option>

@@ -1,9 +1,10 @@
 import type { ServerDetail, ServerSummary } from "@discord-clone/shared";
 import { useEffect, useState, type MouseEvent } from "react";
 import { useNavigate } from "react-router";
+import { ServerRail, TitleBar, UserPanel } from "../../components/AppShell";
+import { Icon } from "../../components/Icons";
 import CreateServerWizard from "./CreateServerWizard";
 import { listServers } from "./server.api";
-import { serverInitial } from "./server.ui";
 import { clearInviteCode } from "./invite-session";
 
 export default function ServerListPage() {
@@ -12,6 +13,8 @@ export default function ServerListPage() {
   const [servers, setServers] = useState<ServerSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const filtered = servers.filter((server) => server.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
   const [showWizard, setShowWizard] = useState(false);
 
   useEffect(() => {
@@ -47,73 +50,78 @@ export default function ServerListPage() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[#313338] text-white lg:flex-row">
-      <aside className="hidden w-[76px] shrink-0 flex-col items-center gap-3 bg-[#1e1f22] py-3 lg:flex">
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#5865f2] text-xl font-bold">D</div>
-        <div className="h-px w-8 bg-[#35363c]" />
-        {servers.map((server) => (
-          <button
-            key={server.id}
-            type="button"
-            aria-label={`Mở server ${server.name}`}
-            title={server.name}
-            onClick={() => navigate(`/servers/${server.id}`)}
-            className="flex h-12 w-12 items-center justify-center rounded-3xl bg-[#313338] font-bold transition hover:rounded-2xl hover:bg-[#5865f2]"
-          >
-            {serverInitial(server.name)}
-          </button>
-        ))}
-        <button
-          type="button"
-          aria-label="Tạo server"
-          onClick={openWizard}
-          className="flex h-12 w-12 items-center justify-center rounded-3xl bg-[#313338] text-2xl text-[#23a559] transition hover:rounded-2xl hover:bg-[#23a559] hover:text-white"
-        >
-          +
-        </button>
-      </aside>
+    <div className="workspace home-workspace">
+      <TitleBar />
+      <ServerRail servers={servers} onHome={() => navigate("/app")}
+        onSelect={(id) => navigate(`/servers/${id}`)} onCreate={() => setShowWizard(true)} />
 
-      <aside className="flex min-w-0 shrink-0 flex-col bg-[#2b2d31] lg:w-72">
-        <div className="border-b border-[#1f2023] px-5 py-4 font-bold shadow">Discord Clone</div>
-        <div className="flex-1 p-4">
-          <div className="mb-3 flex items-center justify-between text-xs font-bold uppercase tracking-wide text-[#949ba4]">
+      <aside className="channel-pane flex min-w-0 shrink-0 flex-col">
+        <div className="server-heading px-2">
+          <label className="flex h-8 w-full items-center gap-2 rounded-lg bg-[var(--surface-high)] px-3 text-sm text-[var(--text-muted)]">
+            <Icon name="search" size={16} />
+            <input type="search" aria-label="Tìm server" placeholder="Tìm server của bạn" className="min-w-0 flex-1"
+              value={search} onChange={(event) => setSearch(event.target.value)} />
+          </label>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+          <div className="mb-3 flex h-10 items-center gap-3 rounded-lg bg-[var(--surface-high)] px-3 font-medium">
+            <Icon name="discord" /> Trang chủ
+          </div>
+          <div className="mb-1 flex items-center justify-between px-2 text-[11px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
             <span>Server của bạn</span>
             <button type="button" aria-label="Tạo server mới" onClick={openWizard}
-              className="min-h-11 min-w-11 rounded text-xl leading-none hover:text-white lg:min-h-0 lg:min-w-0">+</button>
+              className="icon-button h-7 w-7"><Icon name="plus" size={16} /></button>
           </div>
-          {loading && <p className="text-sm text-[#b5bac1]">Đang tải...</p>}
-          {error && <p className="rounded bg-red-500/15 p-3 text-sm text-red-300">{error}</p>}
+          {loading && <p className="px-2 py-3 text-sm text-[var(--text-muted)]">Đang tải...</p>}
+          {error && <p className="m-2 rounded bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
           {!loading && !error && servers.length === 0 && (
-            <p className="text-sm leading-6 text-[#949ba4]">Bạn chưa có server. Hãy tạo server đầu tiên từ một template.</p>
+            <p className="px-2 py-3 text-sm leading-6 text-[var(--text-muted)]">Bạn chưa có server. Hãy tạo server đầu tiên từ một template.</p>
           )}
           <div className="space-y-1">
-            {servers.map((server) => (
+            {servers.length > 0 && !filtered.length && <p role="status" className="p-2 text-sm">Không tìm thấy server.</p>}
+            {filtered.map((server) => (
               <button
                 key={server.id}
                 type="button"
                 onClick={() => navigate(`/servers/${server.id}`)}
-                className="min-h-11 w-full rounded px-3 py-2 text-left text-sm wrap-anywhere text-[#b5bac1] hover:bg-[#35373c] hover:text-white lg:min-h-0"
+                className="flex min-h-10 w-full items-center gap-3 rounded px-2 py-1.5 text-left text-sm text-[var(--text-muted)] hover:bg-[var(--surface-high)] hover:text-[var(--text-strong)]"
               >
-                {server.name}
+                <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-high)] font-bold text-[var(--text-strong)]">
+                  {server.name.trim().charAt(0).toLocaleUpperCase()}
+                </span>
+                <span className="truncate">{server.name}</span>
               </button>
             ))}
           </div>
         </div>
-        <div className="bg-[#232428] p-3">
-          <button type="button" onClick={handleLogout} className="w-full rounded bg-[#35373c] px-3 py-2 text-sm font-semibold hover:bg-red-500">
-            Đăng xuất
-          </button>
-        </div>
+        <UserPanel onLogout={handleLogout} />
       </aside>
 
-      <main className="flex min-w-0 flex-1 items-center justify-center px-4 py-6 lg:p-8">
-        <div className="max-w-xl text-center">
-          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-[#5865f2]/20 text-4xl">👋</div>
-          <h1 className="mt-6 text-3xl font-bold">Bắt đầu cộng đồng của bạn</h1>
-          <p className="mt-3 text-[#b5bac1]">Chọn một template để tạo server với các kênh văn bản và thoại được sắp xếp sẵn.</p>
-          <button type="button" onClick={openWizard} className="mt-6 rounded-md bg-[#5865f2] px-6 py-3 font-semibold hover:bg-[#4752c4]">
-            Tạo server
-          </button>
+      <main className="hidden min-w-0 flex-1 flex-col md:flex">
+        <header className="channel-header">
+          <Icon name="users" size={21} />
+          <h1 className="font-semibold text-[var(--text-strong)]">Server</h1>
+          <span className="mx-2 h-5 w-px bg-[var(--line)]" />
+          <span className="rounded-lg bg-[var(--surface-high)] px-3 py-1 text-sm font-semibold">Tất cả</span>
+          <button type="button" onClick={openWizard} className="primary-button ml-2 min-h-8 px-3 text-sm">Tạo server</button>
+        </header>
+        <div className="flex-1 overflow-y-auto px-7 py-6">
+          <h2 className="mb-4 text-sm font-semibold text-[var(--text-muted)]">Server của bạn — {filtered.length}</h2>
+          {filtered.map((server) => (
+            <button key={server.id} className="home-row" aria-label={`Đi tới ${server.name}`}
+              onClick={() => navigate(`/servers/${server.id}`)}>
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--accent)] font-bold">
+                {server.imageUrl ? <img className="h-full w-full rounded-xl object-cover" src={server.imageUrl} alt="" /> : server.name[0]?.toUpperCase()}
+              </span>
+              <span className="truncate">{server.name}</span>
+              <Icon name="forward" className="ml-auto shrink-0 text-[var(--text-muted)]" size={18} />
+            </button>
+          ))}
+          {!loading && !error && !servers.length && <div className="empty-home">
+            <Icon name="discord" size={96} />
+            <h2>Chào mừng bạn đến với Discord Clone!</h2>
+            <p>Tạo server để trò chuyện, gọi thoại và xem YouTube cùng bạn bè.</p>
+          </div>}
         </div>
       </main>
 

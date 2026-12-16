@@ -4,17 +4,18 @@ import {
   type ServerTemplate
 } from "@discord-clone/shared";
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { Icon, type IconName } from "../../components/Icons";
 import { ModalDialog } from "./MembershipDialog";
 import { createServer } from "./server.api";
 import { serverInitial } from "./server.ui";
 
-const templates: Array<{ key: ServerTemplate; name: string; description: string; icon: string }> = [
-  { key: "GAMING", name: "Gaming", description: "Trò chuyện, chia đội và chia sẻ clip", icon: "🎮" },
-  { key: "FRIENDS", name: "Friends", description: "Một nơi nhỏ để bạn bè gặp nhau", icon: "🎉" },
-  { key: "STUDY_GROUP", name: "Study Group", description: "Hỏi đáp, tài liệu và phòng học", icon: "📚" },
-  { key: "COMMUNITY", name: "Community", description: "Quy tắc, thông báo và giới thiệu", icon: "🌐" },
-  { key: "CREATOR", name: "Creator", description: "Thông báo và nhận phản hồi", icon: "🎨" },
-  { key: "CREATE_MY_OWN", name: "Create My Own", description: "Bắt đầu với bố cục tối giản", icon: "✨" }
+const templates: Array<{ key: ServerTemplate; name: string; description: string; icon: IconName }> = [
+  { key: "GAMING", name: "Gaming", description: "Trò chuyện, chia đội và chia sẻ clip", icon: "headphones" },
+  { key: "FRIENDS", name: "Friends", description: "Một nơi nhỏ để bạn bè gặp nhau", icon: "users" },
+  { key: "STUDY_GROUP", name: "Study Group", description: "Hỏi đáp, tài liệu và phòng học", icon: "hash" },
+  { key: "COMMUNITY", name: "Community", description: "Quy tắc, thông báo và giới thiệu", icon: "home" },
+  { key: "CREATOR", name: "Creator", description: "Thông báo và nhận phản hồi", icon: "image" },
+  { key: "CREATE_MY_OWN", name: "Create My Own", description: "Bắt đầu với bố cục tối giản", icon: "sparkles" }
 ];
 
 interface CreateServerWizardProps {
@@ -62,7 +63,7 @@ export default function CreateServerWizard({ token, onClose, onCreated }: Create
 
   return (
     <ModalDialog labelledBy={titleId} busy={submitting} onClose={onClose}
-      className="m-auto w-[calc(100%_-_2rem)] max-w-xl overflow-hidden rounded-2xl bg-[#313338] text-white shadow-2xl backdrop:bg-black/70">
+      className="m-auto w-[calc(100%_-_2rem)] max-w-xl overflow-hidden rounded-lg border border-white/5 bg-[var(--surface)] text-[var(--text)] shadow-2xl">
       <div className="flex max-h-[calc(100dvh_-_2rem)] flex-col">
         <div className="shrink-0 border-b border-[#3f4147] px-6 py-5 text-center">
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#b5bac1]">Bước {step} / 3</p>
@@ -78,7 +79,7 @@ export default function CreateServerWizard({ token, onClose, onCreated }: Create
               {templates.map((template) => (
                 <label
                   key={template.key}
-                  className={`relative cursor-pointer rounded-xl border p-4 text-left transition focus-within:ring-2 focus-within:ring-[#949ba4] ${
+                  className={`relative cursor-pointer rounded-md border p-4 text-left transition focus-within:ring-2 focus-within:ring-[#949ba4] ${
                     templateKey === template.key
                       ? "border-[#5865f2] bg-[#5865f2]/15"
                       : "border-[#4e5058] bg-[#2b2d31] hover:border-[#949ba4]"
@@ -87,7 +88,9 @@ export default function CreateServerWizard({ token, onClose, onCreated }: Create
                   <input type="radio" name={titleId} value={template.key} checked={templateKey === template.key}
                     onChange={() => setTemplateKey(template.key)} aria-label={template.name}
                     aria-describedby={`${titleId}-${template.key}`} className="sr-only" />
-                  <span className="text-3xl" aria-hidden="true">{template.icon}</span>
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--surface-high)] text-[var(--text)]" aria-hidden="true">
+                    <Icon name={template.icon} />
+                  </span>
                   {templateKey === template.key && (
                     <span aria-hidden="true" className="absolute top-4 right-4 text-sm font-semibold">✓ Đã chọn</span>
                   )}
@@ -111,7 +114,7 @@ export default function CreateServerWizard({ token, onClose, onCreated }: Create
                   maxLength={100}
                   onChange={(event) => setName(event.target.value)}
                   placeholder="My Server"
-                  className="mt-2 w-full rounded-lg bg-[#1e1f22] px-4 py-3 text-base font-normal normal-case text-white outline-none ring-[#5865f2] focus:ring-2"
+                  className="app-input mt-2 px-4 py-3 text-base font-normal normal-case"
                 />
               </label>
               <p className="w-full text-sm text-[#949ba4]">Avatar mặc định được tạo từ chữ cái đầu của tên server.</p>
@@ -127,7 +130,7 @@ export default function CreateServerWizard({ token, onClose, onCreated }: Create
                 <h3 className="text-2xl font-bold wrap-anywhere">{normalized}</h3>
                 <p className="mt-2 text-[#b5bac1]">{templates.find((template) => template.key === templateKey)?.name}</p>
               </div>
-              <div className="w-full rounded-xl bg-[#2b2d31] p-4 text-left text-sm text-[#b5bac1]">
+              <div className="w-full rounded-md bg-[var(--surface-low)] p-4 text-left text-sm text-[var(--text-muted)]">
                 Server sẽ được tạo với Text Channels, Voice Channels và các kênh mặc định của template.
               </div>
             </div>
@@ -145,7 +148,7 @@ export default function CreateServerWizard({ token, onClose, onCreated }: Create
               type="button"
               disabled={(step === 1 && !templateKey) || (step === 2 && !validName)}
               onClick={() => setStep(step + 1)}
-              className="rounded-md bg-[#5865f2] px-5 py-2.5 font-semibold hover:bg-[#4752c4] disabled:cursor-not-allowed disabled:opacity-50"
+              className="primary-button"
             >
               Tiếp tục
             </button>
@@ -154,7 +157,7 @@ export default function CreateServerWizard({ token, onClose, onCreated }: Create
               type="button"
               disabled={submitting}
               onClick={handleCreate}
-              className="rounded-md bg-[#5865f2] px-5 py-2.5 font-semibold hover:bg-[#4752c4] disabled:opacity-50"
+                className="primary-button"
             >
               {submitting ? "Đang tạo..." : "Tạo server"}
             </button>

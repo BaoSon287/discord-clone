@@ -7,8 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ServerDetailPage from "./ServerDetailPage";
 import ServerListPage from "./ServerListPage";
 import { createServer, getServerDetail, listServers, writeChannelLayout } from "./server.api";
+import { getMembers } from "./membership.api";
 
 vi.mock("./server.api");
+vi.mock("./membership.api");
 vi.mock("./ChannelChat", () => ({ default: () => null }));
 
 const server: ServerDetail = {
@@ -239,6 +241,7 @@ describe("Channel management", () => {
   ])("explains invalid layout names ($reason)", async ({ trigger, name, reason }) => {
     vi.mocked(getServerDetail).mockResolvedValue(managed(server));
     renderServerPages(`/servers/${server.id}`);
+    if (trigger.test("Tạo danh mục")) fireEvent.click(await screen.findByRole("button", { name: server.name }));
     fireEvent.click(await screen.findByRole("button", { name: trigger }));
     const dialog = within(screen.getByRole("dialog"));
     const input = dialog.getByRole("textbox");
@@ -262,6 +265,8 @@ describe("Channel management", () => {
     renderServerPages(`/servers/${server.id}`);
     fireEvent.click(await screen.findByRole("button", { name: "game-chat" }));
     expect(screen.getByRole("heading", { name: "game-chat", level: 1 })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: server.name }));
+    expect(screen.queryByRole("button", { name: /^Tùy chọn/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /tạo danh mục|tạo kênh|đổi tên|đưa game-chat|xóa general/i })).toBeNull();
   });
 
@@ -274,6 +279,7 @@ describe("Channel management", () => {
       .mockResolvedValueOnce(managed(server));
     renderServerPages(`/servers/${server.id}`);
 
+    fireEvent.click(await screen.findByRole("button", { name: server.name }));
     fireEvent.click(await screen.findByRole("button", { name: /tạo danh mục/i }));
     let dialog = within(screen.getByRole("dialog", { name: "Tạo danh mục" }));
     fireEvent.change(dialog.getByRole("textbox"), { target: { value: "  Cộng đồng  " } });
@@ -281,6 +287,7 @@ describe("Channel management", () => {
     await screen.findByRole("heading", { name: "Cộng đồng" });
     expect(writeChannelLayout).toHaveBeenLastCalledWith("test-token", server.id, "", "POST", { name: "Cộng đồng" });
 
+    fireEvent.click(screen.getByRole("button", { name: "Tùy chọn Cộng đồng" }));
     fireEvent.click(screen.getByRole("button", { name: "Đổi tên Cộng đồng" }));
     dialog = within(screen.getByRole("dialog", { name: "Đổi tên danh mục" }));
     fireEvent.change(dialog.getByRole("textbox"), { target: { value: "Hội nhóm" } });
@@ -288,6 +295,7 @@ describe("Channel management", () => {
     await screen.findByRole("heading", { name: "Hội nhóm" });
     expect(writeChannelLayout).toHaveBeenLastCalledWith("test-token", server.id, "/added-category", "PATCH", { name: "Hội nhóm" });
 
+    fireEvent.click(screen.getByRole("button", { name: "Tùy chọn Hội nhóm" }));
     fireEvent.click(screen.getByRole("button", { name: "Xóa Hội nhóm" }));
     dialog = within(screen.getByRole("dialog", { name: "Xác nhận xóa" }));
     expect(writeChannelLayout).toHaveBeenCalledTimes(2);
@@ -314,6 +322,7 @@ describe("Channel management", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Lưu" }));
     fireEvent.click(await screen.findByRole("button", { name: channel.name }));
     expect(writeChannelLayout).toHaveBeenLastCalledWith("test-token", server.id, "/voice/channels", "POST", { name: channel.name, type: "VOICE" });
+    fireEvent.click(screen.getByRole("button", { name: "Tùy chọn Phòng mới" }));
     fireEvent.click(screen.getByRole("button", { name: "Đổi tên Phòng mới" }));
     dialog = within(screen.getByRole("dialog", { name: "Đổi tên kênh" }));
     expect(dialog.queryByRole("combobox")).toBeNull();
@@ -322,9 +331,11 @@ describe("Channel management", () => {
     await screen.findByRole("heading", { name: "Phòng đổi tên", level: 1 });
     expect(writeChannelLayout).toHaveBeenLastCalledWith("test-token", server.id, "/voice/channels/new-voice", "PATCH", { name: "Phòng đổi tên" });
 
+    fireEvent.click(screen.getByRole("button", { name: "Tùy chọn Phòng đổi tên" }));
     fireEvent.click(screen.getByRole("button", { name: "Xóa Phòng đổi tên" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Đóng" }));
     expect(writeChannelLayout).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "Tùy chọn Phòng đổi tên" }));
     fireEvent.click(screen.getByRole("button", { name: "Xóa Phòng đổi tên" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Xác nhận xóa" }));
     await screen.findByRole("heading", { name: "general", level: 1 });
@@ -342,6 +353,7 @@ describe("Channel management", () => {
     renderServerPages(`/servers/${server.id}`);
 
     await screen.findByRole("heading", { name: "general", level: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Tùy chọn Text Channels" }));
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Đưa Text Channels lên" }).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Đưa Text Channels xuống" }));
     await screen.findByText("Đã lưu thay đổi. Chưa tải được danh sách kênh.");
@@ -349,13 +361,16 @@ describe("Channel management", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tải lại danh sách" }));
     await screen.findByText("Đã cập nhật danh sách kênh.");
     expect(writeChannelLayout).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Tùy chọn Voice Channels" }));
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Đưa Voice Channels lên" }).disabled).toBe(true);
     expect(screen.getByRole("heading", { name: "general", level: 1 })).toBeTruthy();
 
+    fireEvent.click(screen.getByRole("button", { name: "Tùy chọn game-chat" }));
     fireEvent.click(screen.getByRole("button", { name: "Đưa game-chat lên" }));
     await screen.findByText("Đã cập nhật danh sách kênh.");
     expect(screen.getByRole("heading", { name: "general", level: 1 })).toBeTruthy();
     expect(writeChannelLayout).toHaveBeenLastCalledWith("test-token", server.id, "/text/channels/game-chat", "PATCH", { position: 0 });
+    fireEvent.click(screen.getByRole("button", { name: "Tùy chọn game-chat" }));
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Đưa game-chat lên" }).disabled).toBe(true);
   });
 
@@ -365,6 +380,7 @@ describe("Channel management", () => {
     renderServerPages(`/servers/${server.id}`);
     await screen.findByText("Server chưa có kênh.");
     expect(screen.getByText("Chưa có danh mục.")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: server.name }));
     fireEvent.click(screen.getByRole("button", { name: /tạo danh mục/i }));
     const dialog = within(screen.getByRole("dialog"));
     fireEvent.change(dialog.getByRole("textbox"), { target: { value: "Chủ đề" } });
@@ -373,4 +389,88 @@ describe("Channel management", () => {
     expect(dialog.getByRole<HTMLButtonElement>("button", { name: "Lưu" }).disabled).toBe(false);
     expect(getServerDetail).toHaveBeenCalledTimes(1);
   });
+});
+
+it("filters the home list without changing the servers in the rail", async () => {
+  vi.mocked(listServers).mockResolvedValue({ servers: [server] });
+  renderServerPages();
+  await screen.findByRole("button", { name: server.name });
+  const input = screen.getByRole("searchbox", { name: "Tìm server" });
+  fireEvent.change(input, { target: { value: "missing" } });
+  expect(screen.queryByRole("button", { name: server.name })).toBeNull();
+  expect(screen.getByText("Không tìm thấy server.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: `Mở server ${server.name}` })).toBeTruthy();
+  fireEvent.change(input, { target: { value: " GAME " } });
+  expect(screen.getByRole("button", { name: server.name })).toBeTruthy();
+});
+
+it("keeps the current channel while filtering, then resets the filter on selection", async () => {
+  vi.mocked(getServerDetail).mockResolvedValue({ server });
+  renderServerPages(`/servers/${server.id}`);
+  const input = await screen.findByRole<HTMLInputElement>("searchbox", { name: "Tìm kênh" });
+  fireEvent.change(input, { target: { value: "CHAT" } });
+  expect(screen.queryByRole("button", { name: "general" })).toBeNull();
+  expect(screen.getByRole("heading", { name: "general" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "game-chat" }));
+  expect(input.value).toBe("");
+  expect(screen.getByRole("button", { name: "general" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "game-chat" })).toBeTruthy();
+});
+
+it("returns keyboard focus to the channel menu when dismissed", async () => {
+  vi.mocked(getServerDetail).mockResolvedValue({ server });
+  renderServerPages(`/servers/${server.id}`);
+  const menu = await screen.findByRole("button", { name: "Mở danh sách kênh" });
+  fireEvent.click(menu);
+  expect(menu.getAttribute("aria-expanded")).toBe("true");
+  const drawer = document.getElementById(menu.getAttribute("aria-controls")!)!;
+  expect(document.activeElement).toBe(drawer);
+  fireEvent.keyDown(drawer, { key: "Escape" });
+  expect(menu.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(menu);
+});
+
+it("dismisses the server menu on Escape and returns focus to its trigger", async () => {
+  vi.mocked(getServerDetail).mockResolvedValue({ server, viewer: { canManageChannels: true } });
+  renderServerPages(`/servers/${server.id}`);
+  const trigger = await screen.findByRole("button", { name: server.name });
+  fireEvent.click(trigger);
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  fireEvent.keyDown(screen.getByRole("button", { name: "Tạo danh mục" }), { key: "Escape" });
+  expect(document.activeElement).toBe(trigger);
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByRole("button", { name: "Tạo danh mục" })).toBeNull();
+});
+
+it("isolates the mobile drawers from the covered controls and restores focus on Escape", async () => {
+  vi.stubGlobal("innerWidth", 375);
+  try {
+    vi.mocked(getServerDetail).mockResolvedValue({ server });
+    vi.mocked(getMembers).mockResolvedValue({ members: [], viewer: { isOwner: false, canReview: false } });
+    renderServerPages(`/servers/${server.id}`);
+    const channels = await screen.findByRole("button", { name: "Mở danh sách kênh" });
+    const members = screen.getByRole("button", { name: "Hiện danh sách thành viên" });
+    const rail = screen.getByRole("button", { name: "Trang chủ" });
+    const help = screen.getByRole("button", { name: "Trợ giúp" });
+    const sidebar = screen.getByRole("button", { name: server.name });
+    fireEvent.click(channels);
+    expect(channels.closest("[inert]")).not.toBeNull();
+    expect(help.closest("[inert]")).not.toBeNull();
+    expect(rail.closest("[inert]")).toBeNull();
+    expect(sidebar.closest("[inert]")).toBeNull();
+    fireEvent.keyDown(sidebar, { key: "Escape" });
+    expect(document.activeElement).toBe(channels);
+    fireEvent.click(members);
+    expect(rail.closest("[inert]")).not.toBeNull();
+    expect(sidebar.closest("[inert]")).not.toBeNull();
+    expect(members.closest("[inert]")).not.toBeNull();
+    const close = screen.getByRole("button", { name: "Đóng danh sách thành viên" });
+    await screen.findByText("Chưa có thành viên.");
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(close, { key: "Escape" });
+    expect(document.activeElement).toBe(members);
+    expect(document.querySelector("[inert]")).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

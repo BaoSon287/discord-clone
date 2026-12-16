@@ -45,8 +45,8 @@ function renderInvite(path: string) {
 }
 
 function openMembers(onLeave = vi.fn()) {
-  render(<ServerMembershipPanel token="test-token" serverId={serverId} initialApproval={false} onLeave={onLeave} />);
-  fireEvent.click(screen.getByRole("button", { name: "Thành viên" }));
+  render(<ServerMembershipPanel visible token="test-token" serverId={serverId} initialApproval={false} onLeave={onLeave} />);
+  expect(getMembers).toHaveBeenCalledWith("test-token", serverId);
 }
 
 it.each(["login", "registration"])("resumes the same invite after %s and joins only on confirmation", async (flow) => {
@@ -164,9 +164,11 @@ it("confirms kick/ban and sends only the selected membership identifier", async 
   vi.mocked(getMembers).mockResolvedValue({ members: [member], viewer: { isOwner: true, canReview: true } });
   vi.mocked(moderateMember).mockResolvedValue(undefined);
   openMembers();
+  fireEvent.click(await screen.findByRole("button", { name: "Quản lý alex" }));
   fireEvent.click(await screen.findByRole("button", { name: "Kick alex" }));
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Hủy" }));
   expect(moderateMember).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole("button", { name: "Quản lý alex" }));
   fireEvent.click(screen.getByRole("button", { name: "Ban alex" }));
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Xác nhận" }));
   await screen.findByText("Chưa có thành viên.");
@@ -179,6 +181,7 @@ it("supports approval settings, request review and empty state", async () => {
   vi.mocked(getPendingRequests).mockResolvedValue({ requests: [{ id: requestId, username: "applicant", avatarUrl: null, createdAt: "2026-11-27T00:00:00.000Z" }] });
   vi.mocked(decideJoinRequest).mockResolvedValue(undefined);
   openMembers();
+  fireEvent.click(await screen.findByRole("button", { name: "Quản lý thành viên" }));
   const approval = await screen.findByRole<HTMLInputElement>("checkbox", { name: "Yêu cầu duyệt khi tham gia" });
   fireEvent.click(approval);
   await waitFor(() => expect(approval.checked).toBe(true));
@@ -194,6 +197,7 @@ it("hides staff actions from a regular member and leaves after confirmation", as
   vi.mocked(leaveServer).mockResolvedValue(undefined);
   const onLeave = vi.fn();
   openMembers(onLeave);
+  fireEvent.click(await screen.findByRole("button", { name: "Quản lý thành viên" }));
   fireEvent.click(await screen.findByRole("button", { name: "Rời server" }));
   expect(screen.queryByRole("button", { name: "Link mời" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Kick alex" })).toBeNull();
