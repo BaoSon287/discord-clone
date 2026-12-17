@@ -33,7 +33,7 @@ function VideoPlayer(props: Props) {
   const host = useRef<HTMLDivElement>(null);
   const player = useRef<YouTubePlayer>(null);
   const latest = useRef(props);
-  const localOffset = useRef(0);
+  const localOffset = useRef(-Infinity);
   const gesture = useRef<() => void>(null);
   const applyLatest = useRef<() => void>(null);
   const [status, setStatus] = useState<PlayerStatus>("loading");
@@ -42,7 +42,9 @@ function VideoPlayer(props: Props) {
   const { snapshot, active, clock, recovery, alignment, onProgress, telemetry } = props;
 
   useEffect(() => {
-    if (snapshot.serverNowMs !== latest.current.snapshot.serverNowMs) localOffset.current = snapshot.serverNowMs - localEpochMs();
+    // A one-way snapshot gives a lower bound, not an RTT-corrected clock sample.
+    // A delayed heartbeat/resume must never move this fallback backwards.
+    localOffset.current = Math.max(localOffset.current, snapshot.serverNowMs - localEpochMs());
     latest.current = { snapshot, active, clock, recovery, alignment, onProgress, telemetry };
     applyLatest.current?.();
   }, [snapshot, active, clock, recovery, alignment, onProgress, telemetry]);
@@ -52,17 +54,18 @@ function VideoPlayer(props: Props) {
     if (!element) return;
     const mountPoint = document.createElement("div");
     element.replaceChildren(mountPoint);
-    localOffset.current = latest.current.snapshot.serverNowMs - localEpochMs();
     let closed = false;
     let loaded = "";
     let applied = -1;
     let commandId: string | undefined;
     let pendingSeek = false;
     let pendingPlayback = false;
+    let pauseRequested = false;
     let aligned = -1;
     let status: PlayerStatus = "loading";
     let lastSeek = -Infinity;
     let stableSamples = 0;
+    let previousDrift = 0;
     let convergedSamples = 0;
     let readyTimeout: ReturnType<typeof setTimeout> | undefined;
     let recoveryReported: number | undefined;
@@ -75,6 +78,7 @@ function VideoPlayer(props: Props) {
       status = next;
       if (status !== "playing" && status !== "paused") {
         stableSamples = 0;
+        previousDrift = 0;
         convergedSamples = 0;
       }
       setStatus(next);
@@ -111,6 +115,7 @@ function VideoPlayer(props: Props) {
       const realign = aligned !== latest.current.alignment;
       if (newRevision || realign || !active) {
         stableSamples = 0;
+        previousDrift = 0;
         convergedSamples = 0;
       }
       if (!active) {
@@ -138,7 +143,8 @@ function VideoPlayer(props: Props) {
       telemetry.gap("buffering", measuredState === "buffering", context);
       telemetry.gap("autoplay-blocked", measuredState === "blocked", context);
       telemetry.gap("player-error", measuredState === "error", context);
-      pendingSeek ||= explicitSeek || realign;
+      // A resume/sync confirms the target. Only a fresh SEEK forces a scrub.
+      pendingSeek ||= explicitSeek;
       pendingPlayback ||= newRevision || realign;
       let changedPlayer = false;
       const canRequestTarget = status !== "blocked" && status !== "buffering" &&
@@ -147,6 +153,7 @@ function VideoPlayer(props: Props) {
       // A cued iframe may not report its video URL until playback starts. Load the requested ID directly.
       if (ready && (newVideo || forceGesture || (!sameVideo && canRequestTarget))) {
         const start = canPlay && (status !== "buffering" || forceGesture);
+        pauseRequested = false;
         loaded = snapshot.videoId;
         if (newVideo) latest.current.onProgress({ currentSeconds: 0, durationSeconds: 0 });
         setError("");
@@ -159,9 +166,10 @@ function VideoPlayer(props: Props) {
         pendingSeek = false;
         changedPlayer = true;
       } else if (ready && sameVideo) {
-        const stable = stableSamples >= 2;
         const controllable = measuredState !== "blocked" && measuredState !== "buffering" && sourceState !== -1;
-        const driftCorrection = stable && shouldCorrectPlayback(driftMs, sourceState, now, lastSeek);
+        // ACKs, clock updates and heartbeats must not count as player samples.
+        const driftCorrection = sample && stableSamples >= 2 && Math.abs(previousDrift) > WATCH_DRIFT_MS &&
+          Math.sign(previousDrift) === Math.sign(driftMs) && shouldCorrectPlayback(driftMs, sourceState, now, lastSeek);
         const seekNow = controllable && (pendingSeek || driftCorrection) &&
           (canPlay || !snapshot.isPlaying || sourceState === 1);
         if (seekNow) {
@@ -182,13 +190,18 @@ function VideoPlayer(props: Props) {
           });
         }
         if (newRevision && !snapshot.isPlaying && status === "blocked") setPlayerStatus("paused");
-        if (!snapshot.isPlaying && sourceState === 1) {
+        // The broadcast and ACK can both arrive before YouTube applies pauseVideo.
+        // A newer PLAY must supersede the queued pause even if the iframe still reports PLAYING.
+        if (sourceState === 2) pauseRequested = false;
+        if (!snapshot.isPlaying && controllable && sourceState === 1 && (!pauseRequested || driftCorrection)) {
+          pauseRequested = true;
           instance.pauseVideo();
           changedPlayer = true;
         }
         if (pendingPlayback && controllable) {
-          if (!snapshot.isPlaying || atEnd || sourceState === 1) pendingPlayback = false;
+          if (!snapshot.isPlaying || atEnd || (sourceState === 1 && !pauseRequested)) pendingPlayback = false;
           else if (canPlay) {
+            pauseRequested = false;
             instance.playVideo();
             changedPlayer = true;
             pendingPlayback = false;
@@ -215,6 +228,7 @@ function VideoPlayer(props: Props) {
       const stablePosition = !changedPlayer && sameVideo && Number.isFinite(driftMs) &&
         (measuredState === "playing" || measuredState === "paused");
       stableSamples = stablePosition ? stableSamples + 1 : 0;
+      previousDrift = stablePosition ? driftMs : 0;
       if (sameVideo && Number.isFinite(currentTime) && Number.isFinite(duration) && duration > 0) {
         latest.current.onProgress({ currentSeconds: currentTime / 1000, durationSeconds: duration });
       }
@@ -263,6 +277,7 @@ function VideoPlayer(props: Props) {
           },
           onStateChange: (event) => {
             if (closed) return;
+            if (event.data === 2) pauseRequested = false;
             if (status === "blocked" && event.data !== 1) return;
             if (status !== "error" && status !== "loading") setPlayerStatus(stateLabel(event.data));
           },

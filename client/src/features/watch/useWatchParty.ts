@@ -225,9 +225,8 @@ export function useWatchParty(token: string, target: WatchTarget, voiceReady: bo
     };
 
     socket.on("connect", () => {
-      clockSamples = [];
-      chosenClock = undefined;
-      setClock(undefined);
+      // Reconnecting the transport does not restart either monotonic clock. Keep the
+      // last calibration until new measurements replace it in the rolling window.
       sampleClock();
       if (watching && enabled) rejoin();
     });
