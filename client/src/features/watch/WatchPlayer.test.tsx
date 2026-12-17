@@ -157,3 +157,120 @@ it("waits for the actual replacement video and fresh samples, and ignores callba
   expect(players[1].player.loadVideoById).toHaveBeenCalledOnce();
   expect(converged(4)).toHaveLength(0);
 });
+
+async function playingRoom() {
+  let events!: Events;
+  const anchor = localEpochMs();
+  let skew = 0;
+  const player: YouTubePlayer = {
+    cueVideoById: vi.fn(), loadVideoById: vi.fn(), playVideo: vi.fn(), pauseVideo: vi.fn(), seekTo: vi.fn(),
+    getCurrentTime: () => (localEpochMs() - anchor + skew) / 1000,
+    getDuration: () => 600, getPlayerState: () => 1,
+    getVideoUrl: () => "https://www.youtube.com/watch?v=M7lc1UVf-VE",
+    getIframe: () => document.createElement("iframe"), destroy: vi.fn()
+  };
+  vi.mocked(youtubeApi).mockResolvedValue({
+    Player: class {
+      constructor(_target: HTMLElement, options: { events: Events }) {
+        events = options.events;
+        return player;
+      }
+    } as unknown as Awaited<ReturnType<typeof youtubeApi>>["Player"]
+  });
+  const state: WatchSnapshot = {
+    partyId: "party", channelId: "channel", videoId: "M7lc1UVf-VE", positionMs: 0,
+    isPlaying: true, anchorServerMs: anchor, serverNowMs: anchor, revision: 1,
+    hostId: null, hostName: null, emptySince: null,
+    lastCommand: { action: "PLAY", commandId: "play-1", receivedServerMs: anchor, acceptedServerMs: anchor }
+  };
+  const props = { snapshot: state, alignment: 1, active: true, telemetry: new WatchTelemetry(), onProgress: vi.fn() };
+  const { rerender } = render(<WatchPlayer {...props} />);
+  await act(async () => {});
+  act(() => events.onReady({ target: player }));
+  act(() => events.onStateChange({ target: player, data: 1 }));
+  const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  await advance(8_000);
+  return { player, props, advance, rerender, events, drift: (ms: number) => { skew = ms; } };
+}
+
+it("keeps the running timeline across a delayed resume and heartbeats without a fresh clock", async () => {
+  const { player, props, advance, rerender } = await playingRoom();
+  const sent = localEpochMs();
+  rerender(<WatchPlayer {...props} active={false} />);
+  await advance(3_700);
+  const resume = { ...props, alignment: 2, snapshot: { ...props.snapshot, serverNowMs: sent } };
+  rerender(<WatchPlayer {...resume} />);
+  await advance(3_000);
+  rerender(<WatchPlayer {...resume} snapshot={{ ...resume.snapshot, serverNowMs: sent + 3_000 }} />);
+  await advance(2_000);
+  rerender(<WatchPlayer {...resume} clock={{ offsetMs: 0, rttMs: 5 }} />);
+  expect(player.seekTo).not.toHaveBeenCalled();
+  expect(player.loadVideoById).toHaveBeenCalledTimes(1);
+  expect(player.pauseVideo).not.toHaveBeenCalled();
+  expect(player.playVideo).not.toHaveBeenCalled();
+});
+
+it("does not scrub a healthy player on sync, a host handover or a duplicate SEEK snapshot", async () => {
+  const { player, props, rerender, advance } = await playingRoom();
+  const sync = { ...props, alignment: 2, snapshot: { ...props.snapshot, serverNowMs: localEpochMs() } };
+  rerender(<WatchPlayer {...sync} />);
+  expect(player.seekTo).not.toHaveBeenCalled();
+  const seek: WatchSnapshot = { ...sync.snapshot, revision: 2, anchorServerMs: localEpochMs(), positionMs: 60_000,
+    lastCommand: { ...sync.snapshot.lastCommand!, commandId: "seek-2", action: "SEEK" } };
+  rerender(<WatchPlayer {...sync} snapshot={seek} />);
+  expect(player.seekTo).toHaveBeenCalledExactlyOnceWith(60, true);
+  await advance(200);
+  rerender(<WatchPlayer {...sync} alignment={3} snapshot={{ ...seek, hostId: "new", revision: 3 }} />);
+  expect(player.seekTo).toHaveBeenCalledTimes(1);
+});
+
+it("requires persistent same-direction drift on timer samples, never on one outlier or a render", async () => {
+  const { player, props, drift, rerender, advance, events } = await playingRoom();
+  drift(2_000);
+  rerender(<WatchPlayer {...props} snapshot={{ ...props.snapshot, serverNowMs: localEpochMs() }} />);
+  await advance(500);
+  drift(-2_000);
+  await advance(500);
+  act(() => events.onStateChange({ target: player, data: 3 }));
+  await advance(2_000);
+  act(() => events.onStateChange({ target: player, data: 1 }));
+  await advance(500);
+  expect(player.seekTo).not.toHaveBeenCalled();
+  await advance(500);
+  expect(player.seekTo).not.toHaveBeenCalled();
+  await advance(500);
+  expect(player.seekTo).toHaveBeenCalledExactlyOnceWith(12.5, true);
+});
+
+it("coalesces pause while the iframe is still playing and honors a rapid PLAY before its callback", async () => {
+  const { player, props, rerender, events, advance } = await playingRoom();
+  const paused: WatchSnapshot = { ...props.snapshot, isPlaying: false, revision: 2, positionMs: 8_000,
+    lastCommand: { ...props.snapshot.lastCommand!, commandId: "pause", action: "PAUSE" } };
+  act(() => events.onStateChange({ target: player, data: 3 }));
+  rerender(<WatchPlayer {...props} snapshot={paused} />);
+  expect(player.pauseVideo).not.toHaveBeenCalled();
+  act(() => events.onStateChange({ target: player, data: 1 }));
+  rerender(<WatchPlayer {...props} snapshot={{ ...paused }} />);
+  rerender(<WatchPlayer {...props} snapshot={{ ...paused, serverNowMs: localEpochMs() }} />);
+  expect(player.pauseVideo).toHaveBeenCalledOnce();
+  rerender(<WatchPlayer {...props} snapshot={{ ...props.snapshot, revision: 3 }} />);
+  expect(player.playVideo).toHaveBeenCalledOnce();
+  await advance(2_000);
+  expect(player.pauseVideo).toHaveBeenCalledOnce();
+  expect(player.seekTo).not.toHaveBeenCalled();
+});
+
+it("leaves five simulated minutes of in-sync playback alone across heartbeats and a wall-clock jump", async () => {
+  const { player, props, rerender, advance, drift } = await playingRoom();
+  for (let i = 0; i < 100; i++) {
+    if (i === 30) vi.spyOn(Date, "now").mockReturnValue(Date.now() - 60_000);
+    drift(i % 2 === 0 ? 300 : -300);
+    await advance(3_000);
+    rerender(<WatchPlayer {...props} snapshot={{ ...props.snapshot, serverNowMs: localEpochMs() - 400 }} />);
+  }
+  expect(player.loadVideoById).toHaveBeenCalledTimes(1);
+  expect(player.seekTo).not.toHaveBeenCalled();
+  expect(player.pauseVideo).not.toHaveBeenCalled();
+  expect(player.playVideo).not.toHaveBeenCalled();
+  expect(player.destroy).not.toHaveBeenCalled();
+});

@@ -32,6 +32,12 @@ it("applies reconnect and heartbeat snapshots without replaying stale ACKs or br
   const { result, unmount } = renderHook(() => useWatchParty("fixture-token", route, true, telemetry));
   const findEmit = (event: string) => socket.emit.mock.calls.findLast(([name]) => name === event);
   const ack = (event: string, reply: WatchAck<WatchSnapshot | null>) => findEmit(event)?.at(-1)(null, reply);
+  const serverMs = performance.timeOrigin + performance.now() + 300;
+  act(() => findEmit("watch:clock")?.at(-1)(null, {
+    ok: true, data: { receivedServerMs: serverMs, sentServerMs: serverMs }
+  }));
+  const calibrated = result.current.clock;
+  expect(calibrated).toBeDefined();
   expect(findEmit("watch:join")).toBeUndefined();
   act(() => result.current.join(first.videoId));
   act(() => ack("watch:join", { ok: true, data: first }));
@@ -50,6 +56,8 @@ it("applies reconnect and heartbeat snapshots without replaying stale ACKs or br
   act(() => socket.disconnect());
   expect(result.current.ready).toBe(false);
   act(() => socket.connect());
+  // The resume ACK may arrive seconds late, before the first successful clock exchange.
+  expect(result.current.clock).toEqual(calibrated);
   expect(findEmit("watch:join")?.[1]).toMatchObject({ resumePartyId: first.partyId });
   const revisionFour = { ...revisionThree, revision: 4 };
   act(() => ack("watch:join", { ok: true, data: revisionFour }));
