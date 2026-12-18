@@ -1,0 +1,12 @@
+{
+  "N0": {"delay":0},
+  "D50": {"delay":25},
+  "D150": {"delay":75},
+  "D300": {"delay":150},
+  "J150": {"delay":75,"jitter":20},
+  "L1": {"delay":75,"loss":1},
+  "L3": {"delay":75,"loss":3},
+  "L5": {"delay":75,"loss":5},
+  "R": {"delay":0,"responseMs":3700,"injectionMs":8000},
+  "F": {"delay":0,"holdMs":4800}
+}

@@ -1,0 +1,630 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "t": {
+      "type": [
+        "number"
+      ]
+    },
+    "arrived": {
+      "type": [
+        "number"
+      ]
+    },
+    "t0": {
+      "type": [
+        "number"
+      ]
+    },
+    "t1": {
+      "type": [
+        "number"
+      ]
+    },
+    "t2": {
+      "type": [
+        "number"
+      ]
+    },
+    "t3": {
+      "type": [
+        "number"
+      ]
+    },
+    "rttMs": {
+      "type": [
+        "number"
+      ]
+    },
+    "offsetMs": {
+      "type": [
+        "number"
+      ]
+    },
+    "delta": {
+      "type": [
+        "number"
+      ]
+    },
+    "bound": {
+      "type": [
+        "number"
+      ]
+    },
+    "cpu": {
+      "type": [
+        "number"
+      ]
+    },
+    "delayMs": {
+      "type": [
+        "number"
+      ]
+    },
+    "serverNowMs": {
+      "type": [
+        "number"
+      ]
+    },
+    "acceptedServerMs": {
+      "type": [
+        "number"
+      ]
+    },
+    "receivedServerMs": {
+      "type": [
+        "number"
+      ]
+    },
+    "anchorServerMs": {
+      "type": [
+        "number"
+      ]
+    },
+    "positionMs": {
+      "type": [
+        "number"
+      ]
+    },
+    "usedMiB": {
+      "type": [
+        "number"
+      ]
+    },
+    "pressure": {
+      "type": [
+        "number"
+      ]
+    },
+    "swapMiB": {
+      "type": [
+        "number"
+      ]
+    },
+    "freeGiB": {
+      "type": [
+        "number"
+      ]
+    },
+    "responseMs": {
+      "type": [
+        "number"
+      ]
+    },
+    "injectionMs": {
+      "type": [
+        "number"
+      ]
+    },
+    "seconds": {
+      "type": [
+        "number"
+      ]
+    },
+    "plannedMs": {
+      "type": [
+        "number"
+      ]
+    },
+    "decodedMs": {
+      "type": [
+        "number"
+      ]
+    },
+    "eventId": {
+      "type": [
+        "integer"
+      ]
+    },
+    "generation": {
+      "type": [
+        "integer"
+      ]
+    },
+    "instance": {
+      "type": [
+        "integer"
+      ]
+    },
+    "revision": {
+      "type": [
+        "integer"
+      ]
+    },
+    "receivedRevision": {
+      "type": [
+        "integer"
+      ]
+    },
+    "party": {
+      "type": [
+        "integer"
+      ]
+    },
+    "clockId": {
+      "type": [
+        "integer"
+      ]
+    },
+    "actionId": {
+      "type": [
+        "integer"
+      ]
+    },
+    "frames": {
+      "type": [
+        "integer"
+      ]
+    },
+    "dropped": {
+      "type": [
+        "integer"
+      ]
+    },
+    "lane": {
+      "type": [
+        "integer"
+      ]
+    },
+    "packets": {
+      "type": [
+        "integer"
+      ]
+    },
+    "drops": {
+      "type": [
+        "integer"
+      ]
+    },
+    "bytes": {
+      "type": [
+        "integer"
+      ]
+    },
+    "backlog": {
+      "type": [
+        "integer"
+      ]
+    },
+    "state": {
+      "type": [
+        "integer"
+      ]
+    },
+    "cpuPct": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "observedMs": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "expectedClientMs": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "durationMs": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "targetMs": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "ok": {
+      "type": [
+        "boolean"
+      ]
+    },
+    "stable": {
+      "type": [
+        "boolean"
+      ]
+    },
+    "converged": {
+      "type": [
+        "boolean"
+      ]
+    },
+    "blocked": {
+      "type": [
+        "boolean"
+      ]
+    },
+    "hidden": {
+      "type": [
+        "boolean"
+      ]
+    },
+    "hostChanged": {
+      "type": [
+        "boolean"
+      ]
+    },
+    "empty": {
+      "type": [
+        "boolean"
+      ]
+    },
+    "isPlaying": {
+      "type": [
+        "boolean"
+      ]
+    },
+    "closed": {
+      "type": [
+        "boolean"
+      ]
+    },
+    "retry": {
+      "type": [
+        "boolean"
+      ]
+    },
+    "newRevision": {
+      "type": [
+        "boolean"
+      ]
+    },
+    "realign": {
+      "type": [
+        "boolean"
+      ]
+    },
+    "forceGesture": {
+      "type": [
+        "boolean"
+      ]
+    },
+    "sample": {
+      "type": [
+        "boolean"
+      ]
+    },
+    "runId": {
+      "type": [
+        "string"
+      ]
+    },
+    "commandId": {
+      "type": [
+        "string"
+      ]
+    },
+    "videoId": {
+      "type": [
+        "string"
+      ]
+    },
+    "observedVideoId": {
+      "type": [
+        "string"
+      ]
+    },
+    "playerState": {
+      "type": [
+        "string"
+      ]
+    },
+    "source": {
+      "type": [
+        "string"
+      ]
+    },
+    "point": {
+      "type": [
+        "string"
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "peer": {
+      "pattern": "^(driver|server|p[1-6])$",
+      "type": "string"
+    },
+    "code": {
+      "type": [
+        "number",
+        "string"
+      ]
+    },
+    "action": {
+      "enum": [
+        "PLAY",
+        "PAUSE",
+        "SEEK",
+        "REPLACE_VIDEO",
+        "END_PARTY",
+        "FINISH",
+        "RECONNECT",
+        "RELEASE",
+        "LATE_JOIN"
+      ]
+    },
+    "method": {
+      "enum": [
+        "playVideo",
+        "pauseVideo",
+        "seekTo",
+        "cueVideoById",
+        "loadVideoById",
+        "destroy"
+      ]
+    },
+    "kind": {
+      "enum": [
+        "ready",
+        "selected",
+        "clock-start",
+        "clock-failure",
+        "clock",
+        "ack-timeout",
+        "ack",
+        "send",
+        "stale",
+        "snapshot",
+        "connect",
+        "disconnect",
+        "timer",
+        "cut",
+        "delay",
+        "script-error",
+        "frame-gap",
+        "media-delay",
+        "hold",
+        "gesture",
+        "callback",
+        "call",
+        "sample",
+        "direct",
+        "quality",
+        "reference",
+        "network",
+        "marker",
+        "resource",
+        "authority",
+        "player-error",
+        "blocked",
+        "rejection"
+      ]
+    },
+    "trials": {
+      "type": "array",
+      "minItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  "required": [
+    "eventId",
+    "runId",
+    "t",
+    "arrived",
+    "kind",
+    "peer"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "authority"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "party",
+          "videoId",
+          "revision",
+          "isPlaying",
+          "anchorServerMs",
+          "positionMs"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "sample"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "instance",
+          "revision",
+          "party",
+          "playerState",
+          "stable",
+          "converged",
+          "observedMs",
+          "expectedClientMs",
+          "durationMs",
+          "blocked",
+          "hidden"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "call"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "method",
+          "observedMs",
+          "state"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "clock"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "clockId",
+          "t0",
+          "t1",
+          "t2",
+          "t3",
+          "rttMs",
+          "offsetMs"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "network"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "lane",
+          "packets",
+          "drops",
+          "bytes",
+          "backlog"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "reference"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "point",
+          "t0",
+          "t1",
+          "t2",
+          "t3",
+          "delta",
+          "bound",
+          "trials"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "marker"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "action",
+          "actionId"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "resource"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "pressure",
+          "cpuPct",
+          "usedMiB",
+          "swapMiB",
+          "freeGiB"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "quality"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "frames",
+          "dropped",
+          "decodedMs"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "timer"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "delayMs",
+          "hidden"
+        ]
+      }
+    }
+  ]
+}

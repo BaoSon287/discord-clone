@@ -1,0 +1,201 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": [
+        "integer"
+      ]
+    },
+    "clients": {
+      "type": [
+        "integer"
+      ]
+    },
+    "slot": {
+      "type": [
+        "integer"
+      ]
+    },
+    "seed": {
+      "type": [
+        "integer"
+      ]
+    },
+    "victim": {
+      "type": [
+        "integer"
+      ]
+    },
+    "events": {
+      "type": [
+        "integer"
+      ]
+    },
+    "order": {
+      "type": [
+        "string"
+      ]
+    },
+    "runId": {
+      "type": [
+        "string"
+      ]
+    },
+    "blockId": {
+      "type": [
+        "string"
+      ]
+    },
+    "profile": {
+      "type": [
+        "string"
+      ]
+    },
+    "reason": {
+      "type": [
+        "string"
+      ]
+    },
+    "step": {
+      "type": [
+        "string"
+      ]
+    },
+    "review": {
+      "type": [
+        "string"
+      ]
+    },
+    "image": {
+      "type": [
+        "string"
+      ]
+    },
+    "durationMs": {
+      "type": [
+        "number"
+      ]
+    },
+    "started": {
+      "type": [
+        "number"
+      ]
+    },
+    "loss": {
+      "type": [
+        "number"
+      ]
+    },
+    "network": {
+      "type": [
+        "object"
+      ]
+    },
+    "versions": {
+      "type": [
+        "object"
+      ]
+    },
+    "hashes": {
+      "type": [
+        "object"
+      ]
+    },
+    "players": {
+      "type": [
+        "array"
+      ]
+    },
+    "mode": {
+      "enum": [
+        "preflight",
+        "official",
+        "readiness"
+      ]
+    },
+    "arm": {
+      "enum": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    "status": {
+      "enum": [
+        "recorded",
+        "failed"
+      ]
+    },
+    "layer": {
+      "enum": [
+        "controlled",
+        "real-youtube"
+      ]
+    },
+    "commit": {
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "driver": {
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "eventHash": {
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "availableRates": {
+      "type": "array"
+    },
+    "purpose": {
+      "type": "string"
+    },
+    "tcpRetrans": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "replacement": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "number"
+          },
+          "positionMs": {
+            "type": "number"
+          },
+          "rates": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "mode",
+    "started",
+    "durationMs",
+    "clients",
+    "slot",
+    "seed",
+    "victim",
+    "eventHash",
+    "events",
+    "layer",
+    "arm",
+    "profile",
+    "status",
+    "order",
+    "runId",
+    "blockId",
+    "commit",
+    "driver",
+    "network",
+    "versions"
+  ],
+  "additionalProperties": false
+}
