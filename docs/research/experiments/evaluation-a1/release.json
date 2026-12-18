@@ -1,0 +1,98 @@
+{
+  "release": "s7-evaluation-1.0.0-rc2-a1",
+  "parent": "37e255585ae030c58a4413b02835814a617ba844cf63681577ebcff29bf213a1",
+  "firstSlot": 82,
+  "seed": 20261218,
+  "versions": {
+    "node": "v24.22.3",
+    "chrome": "159.0.8154.112",
+    "playwright": "1.65.1",
+    "browser": "Google Chrome for Testing",
+    "executable": "bins/cft112/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+    "binarySha256": "52ceb7e3755e2e27cfbf1ae0d21c8f78432cca48e3bd89d18f8a527ec7e77b78",
+    "lockSha256": "0504e479bc4fff771c7e4eb943ab0db0ed142d16dcad05b7cedcf361418c4874",
+    "release": "s7-evaluation-1.0.0-rc2-a1"
+  },
+  "B": "212b18fd0dce7b91bccb4e18d24344c0927ab26b",
+  "C": "53fd29167589f73d7454c6d533310193f9094bfb",
+  "trees": {
+    "B": "93bec51c3df67f2bc6536bba6efca3f558360a1b",
+    "C": "82c844fdd70d46ee70177c603acbc300d5416cbe"
+  },
+  "driver": "c5d4140044949103e0dffa7945517444c6b50304a505e70b275b4b32c9bd89c2",
+  "scheduleSha256": "d2f01aedd3c4b9f3e94863f8657d2889583853af8642bc0fd67e24daf06ab2e8",
+  "blocks": 276,
+  "runs": 828,
+  "files": {
+    "AMENDMENT.md": "8494cc742e705b6bfc43a918136e3bb86674589d9a6b79ddd50aaf93cf544b36",
+    "PROTOCOL.md": "3d5305b83c270da6086dbbcf0be44773531dcd5f768556b101bda17d2eba6310",
+    "adapters/controlled-player.mjs": "3e6ea31d239aa584b84470e2b3bc3ee31504955d4b16b25fefce0c2d57645b1e",
+    "adapters/versions.mjs": "cf8c911c7c5e85d6bf1e58855a8da1fa5561b515eb946c818aad0556554e0b2c",
+    "browser-integrity.json": "f3fff2669649095940c75043d6f735298edd0b58ae0bce8e2a20d6a2fada97e1",
+    "browser.py": "56202a1d80bb63dea63cf7bbdb857ba2dd0c2667be1db347e59b3584991ed64d",
+    "freeze.mjs": "12e890e8157d30f7003837294b1e09d4f790c106df4c041b8e756393915c20d5",
+    "lab.mjs": "4a89f5fc6fcd6c002ce2d7bf159a801381f7f1307ee0508b4a88d2de9dc259fa",
+    "matrix.csv": "388f5ac256da2b5dd046bb47f14ad99b0644b0a785360a030076a9966118d9b0",
+    "network/Dockerfile": "5531433a115379bb3bec763d9a00469d79e61abad039ab70696cb0d802bed527",
+    "network/calibrate.py": "2ff89a2b17da9e72159e51af6894bc50d996fccd339b556b9bc0771fc248194b",
+    "network/gateway.py": "e23826407a8278cd71672cd89fc567304ae6d0824341d4e43a4413ac217cffb1",
+    "prepare-builds.mjs": "21e5f3ab41811fc037ec3d8240977105d480dbea6dfc9a096f62bb9ae0a19588",
+    "probes/client.mjs": "cddc52776b44f60d887f5ebdff19e4b71fde82f7d5703715ae55a0e5396de9e5",
+    "probes/driver.mjs": "f05a9e75b1d092735f340f22b7e2412e40a991f29c44d2b4133ed6a8f684dda1",
+    "probes/server.mjs": "01fbca5f776fe805705f906783a82312326d33f76f9cdd8643fde0fa7b54c621",
+    "profiles.json": "ef028c55e0775fd00a9d7c070ecfd84a5390ec2a3c0a01eb43b35d7dc2c0e5e5",
+    "requirements.lock": "80019b11b7ed100e80580b48f1a3c878931555171a5d5628f026bc8a83eb4605",
+    "run.mjs": "d7628a528870df7e232510e88671a7cb851c4b247691a9e1e4adef66fc3eedab",
+    "scenario.mjs": "5418ed0ce74eca1e8c8a4c402c25e34072b641b13d56a040d118128bc02a50e4",
+    "schedule.mjs": "fa458a055b7968c4c3240bdbe5dccd3c290bc83c8eb3fe531897abf7a564fbf0",
+    "schema/event.json": "3eedc4cdb0f69f5c69bf8cfa734acc7b286212cc45acd0be513d6eb7f8b0b0a6",
+    "schema/manifest.json": "947718cbe8ba251a92ada7a1701eb0af6f5e64021510911f3bee4e2c09bb7d09",
+    "tests/browser-check.mjs": "45772e4cbe0bf88a916ab893168395ffde85028b8a22c31a664cbf5da52b47f2",
+    "tests/runner.test.mjs": "a688b3946266902486a767867cd4212f5461fcb263ca9cc21038b6f62fe2ed99",
+    "tests/test_analysis.py": "089540fd03af6afc7f1748821f4051cc15eff23f214557eebe0b2bb1a2c4bd30",
+    "tools/analyze.py": "d2dd5ed84c4baf19d27c0eb703dc7d5cdf2227e6cf01a5ecd0b0947307fc941e",
+    "tools/charts.py": "a3fcf6cabb1feaf89f08ddcac0dc2e861290fe574ff487f0cba103e082233be8",
+    "tools/check_network.py": "8fa6c6262255315f3c5f56f4024833fbeb5a080ba8fa912cc4f320a162c15cfb",
+    "tools/metrics.py": "00dc6004053b7eeccdabe412a40e1fb6786a0cf8d147980bfbac88eac05dce6c",
+    "tools/stats.py": "e8c9d21e19c006b71c345b462f7c1fc41fc322252902cd6f103547ea35e116f3",
+    "tools/validate.py": "e95bf79c061a26f191cb3e40dba51559a160e28e81804848e26867cd31a87607"
+  },
+  "adapters": {
+    "A": {
+      "WatchPlayer.tsx": {
+        "original": "23bfb7cf84df4a5622c00e46c1d6f4fd66678450e96d3a6d8e86969f0175b4ac",
+        "adapter": "178bf3c32322fb0acfc66916459bdec44253913583f725e7c177b82c2c985081",
+        "probe": "9682ebfbeebb81066c1574fa29dac41b7e09b921bcac71e04f8d6423c6b907d1"
+      },
+      "useWatchParty.ts": {
+        "original": "8de92320ccc31ae7f126e5ba11cdea3a963faead1fba2e36341f9c8537c980d2",
+        "adapter": "9d21e82aa8a75051e734edd5d8f198991ac9650acaa1cd50dc4ea9a63d9d112d",
+        "probe": "a07764f93f2fcc292e8d9366a1b3a05a59be44f29005dcf1304006fa6d853bd4"
+      }
+    },
+    "B": {
+      "WatchPlayer.tsx": {
+        "original": "4ee494fef5321d5dfa7d867e6c2f596dcc18f3c065f699c8f3dc53ec98d75da7",
+        "adapter": "4ee494fef5321d5dfa7d867e6c2f596dcc18f3c065f699c8f3dc53ec98d75da7",
+        "probe": "4de62808edf8068d4f241876eda4501e9651633f46c5c095650fe72a83b33936"
+      },
+      "useWatchParty.ts": {
+        "original": "41ab70bc9f2e481e1427b596b66bed94327ce86ddd74734cb66ff133439563c8",
+        "adapter": "41ab70bc9f2e481e1427b596b66bed94327ce86ddd74734cb66ff133439563c8",
+        "probe": "131e83a57230e0143d827e9af200ff828d7c08287ed4f2503122ddfd24a5dacd"
+      }
+    },
+    "C": {
+      "WatchPlayer.tsx": {
+        "original": "23bfb7cf84df4a5622c00e46c1d6f4fd66678450e96d3a6d8e86969f0175b4ac",
+        "adapter": "23bfb7cf84df4a5622c00e46c1d6f4fd66678450e96d3a6d8e86969f0175b4ac",
+        "probe": "6623d8616a36d006507b6288011c15397e4754e1e729cdfcac07aaadf4b44a96"
+      },
+      "useWatchParty.ts": {
+        "original": "8de92320ccc31ae7f126e5ba11cdea3a963faead1fba2e36341f9c8537c980d2",
+        "adapter": "8de92320ccc31ae7f126e5ba11cdea3a963faead1fba2e36341f9c8537c980d2",
+        "probe": "c4192a415c5a22c4fabb9361588e4a826ac7034b91bcf58857335ecd8e19d1d2"
+      }
+    }
+  }
+}
