@@ -49,13 +49,13 @@
     "schema/manifest.json": "947718cbe8ba251a92ada7a1701eb0af6f5e64021510911f3bee4e2c09bb7d09",
     "tests/browser-check.mjs": "45772e4cbe0bf88a916ab893168395ffde85028b8a22c31a664cbf5da52b47f2",
     "tests/runner.test.mjs": "a688b3946266902486a767867cd4212f5461fcb263ca9cc21038b6f62fe2ed99",
-    "tests/test_analysis.py": "2ce2d018142dc38689b58eaec6836ef3f629f2a2fb70c07006eb9ae3278f5176",
+    "tests/test_analysis.py": "089540fd03af6afc7f1748821f4051cc15eff23f214557eebe0b2bb1a2c4bd30",
     "tools/analyze.py": "d2dd5ed84c4baf19d27c0eb703dc7d5cdf2227e6cf01a5ecd0b0947307fc941e",
     "tools/charts.py": "a3fcf6cabb1feaf89f08ddcac0dc2e861290fe574ff487f0cba103e082233be8",
     "tools/check_network.py": "8fa6c6262255315f3c5f56f4024833fbeb5a080ba8fa912cc4f320a162c15cfb",
     "tools/metrics.py": "00dc6004053b7eeccdabe412a40e1fb6786a0cf8d147980bfbac88eac05dce6c",
     "tools/stats.py": "e8c9d21e19c006b71c345b462f7c1fc41fc322252902cd6f103547ea35e116f3",
-    "tools/validate.py": "87bc6c3f188c5ae11a4118dfeccf7a33254d82486300a3140b0b93e86fcb7b61"
+    "tools/validate.py": "e95bf79c061a26f191cb3e40dba51559a160e28e81804848e26867cd31a87607"
   },
   "adapters": {
     "A": {

@@ -13,7 +13,7 @@ from validate import load, read_suite, table
 from metrics import analyze
 from stats import contrasts, summarize
 
-A1 = "69cadf74d278621602b91774a6bf6510e8281e9dede56fdefcbed7ef0a70540b"
+A1 = "3ee89cb18a69aaf7b7bc34dedf858955ec788e970d91c3aba44134b8591e831c"
 GATEWAY = "sha256:9a8107c4c39f575e88a12dae731ee7c2a2ca226c6fb2df17a041dfd5357a1294"
 
 

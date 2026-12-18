@@ -66,10 +66,32 @@ def materialize():
   for(const plan of remaining){'''),
     ])
     patch("tools/validate.py", [
+        ("    if plan[0]['mode']=='official':", """    require(plan[0]['mode']=='official', 'A1 is official only')
+    if plan[0]['mode']=='official':"""),
         ('versions={"node":"v24.22.3","chrome":"159.0.8154.60","playwright":"1.65.1"}',
          'versions=dict(frozen["versions"],releaseSha256=release)'),
         ("        validate('manifest',meta)", """        validate('manifest',meta)
         require(p['slot']>=82 and meta['versions']==versions,'wrong A1 version or slot')"""),
+    ])
+
+
+    # Preserve the interrupted / corrupt-digest fixture with official-shaped
+    # synthetic A1 metadata. No actual campaign directory is accessed.
+    patch("tests/test_analysis.py", [
+        ("from validate import ROOT,read_suite", "from validate import ROOT,read_suite,load,sha"),
+        ("str(ROOT/'schedule.mjs'),'readiness'", "str(ROOT/'schedule.mjs'),'official'"),
+        ("            (path/'schedule.json').write_text(json.dumps(dict(driver='a'*64,list=plan)))", """
+            frozen=load(ROOT/'release.json')
+            release=sha(ROOT/'release.json')
+            (path/'schedule.json').write_text(json.dumps(dict(
+                driver=frozen['driver'],release=release,list=plan)))
+            def target():
+                return next(row for row in read_suite(path) if row[0]['slot']==82)"""),
+        ("            p=plan[0]", "            p=plan[81]"),
+        ("next(read_suite(path))[0]", "target()[0]"),
+        ("driver='a'*64,eventHash", "driver=frozen['driver'],eventHash"),
+        ("commit='a'*40,versions={}", "commit='a'*40,versions=dict(frozen['versions'],releaseSha256=release)"),
+        ("'digest'):next(read_suite(path))", "'digest'):target()"),
     ])
 
 
@@ -79,7 +101,7 @@ def verify_release():
         require(a1[key] == rc2[key], key)
     require(a1["scheduleSha256"] == SCHEDULE and a1["parent"] == PARENT, "lineage")
     changed = {p for p, h in rc2["files"].items() if a1["files"].get(p) != h}
-    require(changed == {"prepare-builds.mjs", "freeze.mjs", "run.mjs", "tools/validate.py"}, "scope")
+    require(changed == {"prepare-builds.mjs", "freeze.mjs", "run.mjs", "tools/validate.py", "tests/test_analysis.py"}, "scope")
     subprocess.run(["node", BUILD / "freeze.mjs", "verify", ROOT / "work"], check=True)
 
 
