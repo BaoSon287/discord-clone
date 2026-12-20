@@ -9,6 +9,7 @@ export type YouTubePlayer = {
   seekTo: (seconds: number, allowSeekAhead: boolean) => void;
   getCurrentTime: () => number;
   getDuration: () => number;
+  setVolume?: (volume: number) => void;
   getPlayerState: () => number;
   getVideoUrl: () => string;
   getIframe: () => HTMLIFrameElement;
@@ -20,7 +21,7 @@ type YouTubeApi = {
     videoId: string;
     width: string;
     height: string;
-    playerVars: { origin: string; playsinline: number };
+    playerVars: { origin: string; playsinline: number; controls?: number; disablekb?: number };
     events: {
       onReady: (event: PlayerEvent) => void;
       onStateChange: (event: PlayerEvent & { data: number }) => void;
