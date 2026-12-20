@@ -10,7 +10,7 @@ export function TitleBar({ name, inert }: { name?: string; inert?: boolean }) {
   return (
     <div className="title-bar" inert={inert}>
       <div className="flex min-w-0 items-center gap-2">
-        {name ? <span className="title-server" aria-hidden="true">{name[0]}</span> : <Icon name="discord" size={18} />}
+        {name ? <span className="title-server" aria-hidden="true">{name[0]}</span> : <Icon name={import.meta.env.PROD ? "users" : "discord"} size={18} />}
         <span className="truncate">{name ?? "Discord Clone"}</span>
       </div>
       <div className="absolute right-2 flex">
@@ -34,7 +34,7 @@ export function Avatar({ name, src, size = "md", status }: {
       {src ? <img src={src} alt="" className="h-full w-full rounded-full object-cover" />
         : <span aria-hidden="true" className="flex h-full w-full items-center justify-center rounded-full text-white"
           style={{ backgroundColor: avatarColors[Array.from(name).reduce((hash, ch) => hash + ch.charCodeAt(0), 0) % avatarColors.length] }}>
-          <Icon name="discord" size={size === "sm" ? 21 : size === "lg" ? 31 : 26} />
+          {import.meta.env.PROD ? <span className="font-bold">{name.trim().slice(0, 2).toLocaleUpperCase() || "?"}</span> : <Icon name="discord" size={size === "sm" ? 21 : size === "lg" ? 31 : 26} />}
         </span>}
       {status && <span className={`absolute right-0 bottom-0 h-3 w-3 rounded-full border-[3px] border-[var(--surface-low)] ${
         status === "online" ? "bg-[var(--positive)]" : "bg-[var(--text-muted)]"
@@ -49,13 +49,13 @@ export function ServerRail({ servers, activeId, onHome, onSelect, onCreate, iner
 }) {
   return (
     <aside aria-label="Điều hướng server" className="server-rail" inert={inert}>
-      <button type="button" className={`server-pill server-pill-home ${activeId ? "" : "is-active"}`} aria-label="Trang chủ" title="Trang chủ" onClick={onHome}>
-        <Icon name="discord" size={26} />
+      <button type="button" className={`server-pill server-pill-home ${activeId ? "" : "is-active"}`} aria-label="Trang chủ" aria-current={!activeId ? "page" : undefined} title="Trang chủ" onClick={onHome}>
+        <Icon name={import.meta.env.PROD ? "home" : "discord"} size={26} />
       </button>
       <div className="server-divider" />
       <div className="server-stack">
         {servers.map((server) => (
-          <button key={server.id} type="button" aria-label={`Mở server ${server.name}`} title={server.name}
+          <button key={server.id} type="button" aria-label={`Mở server ${server.name}`} title={server.name} aria-current={activeId === server.id ? "page" : undefined}
             onClick={() => onSelect(server.id)} className={`server-pill ${activeId === server.id ? "is-active" : ""}`}>
             {server.imageUrl ? <img src={server.imageUrl} alt="" className="h-full w-full rounded-[inherit] object-cover" />
               : <span>{server.name.trim().split(/\s+/).filter((word) => /[\p{L}\d]/u.test(word)).slice(0, 3).map((word) => word.charAt(0).toUpperCase()).join("") || "S"}</span>}
@@ -119,10 +119,10 @@ export function ChannelHeader({ name, type, onOpenChannels, onToggleMembers, mem
       </button>
       <span className="text-[var(--text-muted)]"><Icon name={type === "VOICE" ? "volume" : "hash"} size={23} /></span>
       <h1 className="min-w-0 flex-1 truncate text-base font-semibold text-[var(--text-strong)]">{name}</h1>
-      <div className="hidden items-center gap-1 sm:flex">
+      {!import.meta.env.PROD && <div className="hidden items-center gap-1 sm:flex">
         <button type="button" className="icon-button" disabled aria-label="Thông báo" title="Thông báo chưa khả dụng"><Icon name="bell" /></button>
         <button type="button" className="icon-button" disabled aria-label="Tin ghim" title="Tin ghim chưa khả dụng"><Icon name="pin" /></button>
-      </div>
+      </div>}
       <button type="button" className={`icon-button ${membersOpen ? "text-[var(--text-strong)]" : ""}`}
         aria-label={membersOpen ? "Ẩn danh sách thành viên" : "Hiện danh sách thành viên"}
         ref={memberRef} aria-expanded={membersOpen} aria-controls="server-members" title="Danh sách thành viên" onClick={onToggleMembers}>

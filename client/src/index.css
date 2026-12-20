@@ -641,3 +641,177 @@
   .channels-open .user-panel { position: relative; z-index: 32; margin-left: -64px; }
   .channels-open .channel-pane { z-index: 31; }
 }
+
+/* Demo-only presentation. Keep the locked development/benchmark theme intact. */
+:root[data-ui="friendly"] {
+  --rail: #101b24;
+  --surface-lowest: #111e27;
+  --surface-low: #182832;
+  --surface: #20323e;
+  --surface-high: #2a414d;
+  --surface-higher: #3a5261;
+  --floating: #253a47;
+  --composer: #182a35;
+  --text-strong: #f1f7f8;
+  --text: #ddebef;
+  --text-muted: #adc4cc;
+  --accent: #167668;
+  --accent-hover: #126455;
+  --accent-soft: #22564e;
+  --link: #8de0d1;
+  --positive: #80d6ae;
+  --danger: #b94650;
+  --line: rgb(203 230 239 / 15%);
+}
+:root[data-ui="friendly"][data-theme="ash"] {
+  --rail: #243541;
+  --surface-lowest: #243741;
+  --surface-low: #2c424e;
+  --surface: #344d59;
+  --surface-high: #405d68;
+  --surface-higher: #506f7a;
+  --floating: #3a535f;
+  --composer: #2c434e;
+  --accent-soft: #275d55;
+  --text-muted: #d1e1e5;
+}
+[data-ui="friendly"] * { scrollbar-color: var(--surface-higher) transparent; }
+[data-ui="friendly"] :is(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 3px;
+}
+[data-ui="friendly"] .workspace { letter-spacing: 0; }
+[data-ui="friendly"] .title-bar { color: var(--text-muted); }
+[data-ui="friendly"] .server-rail { gap: 10px; }
+[data-ui="friendly"] .server-pill {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  font-size: 13px;
+}
+[data-ui="friendly"] .server-pill::before { left: -12px; background: var(--link); }
+[data-ui="friendly"] .server-pill.is-active { box-shadow: 0 0 0 2px var(--link); }
+[data-ui="friendly"] .server-pill-add { border-style: dashed; color: var(--link); }
+[data-ui="friendly"] .server-pill-add:hover { background: var(--accent); color: white; }
+[data-ui="friendly"] .channel-pane,
+[data-ui="friendly"] .member-pane { background: var(--surface-low); }
+[data-ui="friendly"] .channel-header { padding-inline: 16px; }
+[data-ui="friendly"] .header-search {
+  height: 38px;
+  width: clamp(140px, 18vw, 240px);
+  border-radius: 10px;
+}
+[data-ui="friendly"] .header-search:focus-within { border-color: var(--link); }
+[data-ui="friendly"] .category-row { height: 32px; padding-left: 9px; font-size: 12px; letter-spacing: .02em; }
+[data-ui="friendly"] .channel-row { margin-block: 2px; border-radius: 9px; }
+[data-ui="friendly"] .channel-select { height: 40px; padding-left: 10px; font-size: 14px; }
+[data-ui="friendly"] .channel-row.selected {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--link);
+  color: var(--text-strong);
+}
+[data-ui="friendly"] .icon-button { width: 38px; height: 38px; border-radius: 9px; }
+[data-ui="friendly"] .category-row .row-actions .icon-button,
+[data-ui="friendly"] .channel-row .row-actions .icon-button { width: 30px; height: 32px; }
+[data-ui="friendly"] .user-panel .icon-button { width: 32px; height: 38px; }
+[data-ui="friendly"] .user-panel .icon-button:hover { background: var(--surface-high); }
+[data-ui="friendly"] .input-wrap,
+[data-ui="friendly"] .app-input { border-radius: 10px; }
+[data-ui="friendly"] .app-input { min-height: 44px; border-color: var(--line); background: var(--surface-lowest); }
+[data-ui="friendly"] .app-input::placeholder { color: var(--text-muted); opacity: .85; }
+[data-ui="friendly"] .app-input:focus { border-color: var(--link); }
+[data-ui="friendly"] :is(.primary-button, .secondary-button, .danger-button) {
+  min-height: 44px;
+  border-radius: 10px;
+  line-height: 1.25;
+  padding-block: 9px;
+}
+[data-ui="friendly"] .secondary-button { border: 1px solid var(--line); background: var(--surface-high); }
+[data-ui="friendly"] .secondary-button:hover:not(:disabled) { background: var(--surface-higher); }
+[data-ui="friendly"] .status-banner { border-radius: 10px; padding: 12px 14px; }
+[data-ui="friendly"] .floating-menu > :is(button, label, p) { min-height: 40px; }
+[data-ui="friendly"] .home-row {
+  min-height: 96px;
+  align-items: center;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-low);
+  transition: background-color .15s, border-color .15s;
+}
+[data-ui="friendly"] .home-row:hover { background: var(--surface-high); border-color: var(--link); }
+[data-ui="friendly"] .empty-home { margin: 5vh auto; max-width: 440px; gap: 12px; }
+[data-ui="friendly"] .chat-log { padding: 20px 0; }
+[data-ui="friendly"] .channel-intro {
+  margin: 12px 16px 20px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-low);
+}
+[data-ui="friendly"] .channel-intro span { border-radius: 18px; background: var(--accent-soft); color: var(--link); }
+[data-ui="friendly"] .message-row { line-height: 1.6; gap: 12px; padding-block: 5px; }
+[data-ui="friendly"] .message-row.grouped { padding-block: 2px; }
+[data-ui="friendly"] .message-heading { gap: 10px; }
+[data-ui="friendly"] .message-tools { top: -10px; }
+[data-ui="friendly"] .composer { min-height: 62px; padding: 6px 10px; margin: 0 14px 14px; border-radius: 15px; }
+[data-ui="friendly"] .composer:focus-within { border-color: var(--link); }
+[data-ui="friendly"] .composer .icon-button { margin-bottom: 3px; color: var(--text-muted); }
+[data-ui="friendly"] .composer .icon-button[type=submit] {
+  width: auto; min-width: 40px; gap: 6px; padding-inline: 11px; background: var(--accent); color: white;
+}
+[data-ui="friendly"] .composer .icon-button[type=submit]:disabled { background: var(--surface-high); color: var(--text-muted); }
+[data-ui="friendly"] .auth-scene {
+  min-height: 100dvh;
+  position: relative;
+  padding: 92px 20px 40px;
+  background: var(--rail);
+}
+[data-ui="friendly"] .auth-brand { top: 26px; left: 24px; letter-spacing: -.02em; font-size: 20px; color: var(--text-strong); }
+[data-ui="friendly"] .auth-card {
+  width: 100%;
+  max-width: 480px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface-low);
+  box-shadow: 0 16px 48px #07101845;
+}
+[data-ui="friendly"] .auth-card-header { text-align: left; }
+[data-ui="friendly"] .auth-intro { display: none; }
+[data-ui="friendly"] .auth-link { color: var(--link); font-weight: 600; }
+@media (min-width: 900px) {
+  [data-ui="friendly"] .auth-scene {
+    display: grid;
+    grid-template-columns: minmax(0, 420px) minmax(0, 480px);
+    justify-content: center;
+    gap: clamp(36px, 7vw, 100px);
+    align-items: center;
+    padding: 104px 36px 48px;
+  }
+  [data-ui="friendly"] .auth-intro { display: flex; flex-direction: column; gap: 20px; }
+}
+@media (max-width: 540px) {
+  [data-ui="friendly"] .auth-scene { justify-content: flex-start; padding: 30px 16px; }
+  [data-ui="friendly"] .auth-brand { position: static; align-self: flex-start; margin-bottom: 24px; }
+  [data-ui="friendly"] .auth-card { box-shadow: none; }
+  [data-ui="friendly"] .composer { margin: 0 8px 10px; padding-inline: 4px; }
+  [data-ui="friendly"] .composer .icon-button { width: 34px; }
+  [data-ui="friendly"] .composer .icon-button[type=submit] { min-width: 38px; padding-inline: 8px; }
+  [data-ui="friendly"] .message-row { gap: 10px; }
+  [data-ui="friendly"] .channel-intro { margin-inline: 10px; padding: 20px; }
+}
+@media (hover: none) {
+  [data-ui="friendly"] .message-tools { opacity: 1; pointer-events: auto; position: static; box-shadow: none; }
+  [data-ui="friendly"] .message-tools .icon-button { width: 36px; height: 36px; }
+}
+
+[data-ui="friendly"] .voice-room { background: var(--surface); }
+[data-ui="friendly"] .voice-tile { background: var(--surface-low); border: 1px solid var(--line); border-radius: 14px; min-height: 150px; }
+[data-ui="friendly"] .voice-dock { background: var(--surface-low); border-color: var(--line); flex-wrap: wrap; gap: 8px; padding-block: 12px; }
+[data-ui="friendly"] .voice-dock > button { width: auto; min-width: 44px; min-height: 44px; border-radius: 10px; padding-inline: 12px; gap: 8px; font-size: 13px; font-weight: 600; }
+[data-ui="friendly"] .voice-room:has(.watch-friendly) .voice-grid { flex: none; margin-top: 16px; }
+@media (max-width: 420px) { [data-ui="friendly"] .voice-dock > button { padding-inline: 8px; gap: 4px; font-size: 12px; } }
+
+[data-ui="friendly"] .auth-card label:has(+ div input:required)::after { content: " *"; color: #ff8387; }
+[data-ui="friendly"] dialog { border: 1px solid var(--line); border-radius: 16px; }

@@ -10,6 +10,7 @@ export default function LoginPage() {
   const returnState = inviteReturnState(useLocation().state);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const feedback = useAuthFormFeedback(error);
@@ -40,13 +41,19 @@ export default function LoginPage() {
           {...feedback.fieldFeedback("email")} value={email} onChange={(event) => setEmail(event.target.value)}
           className={authInput} />
         <label htmlFor="login-password" className={authLabel}>Mật khẩu</label>
-        <input id="login-password" name="password" type="password" autoComplete="current-password" required
+        <div className="relative">
+        <input id="login-password" name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" required
           {...feedback.fieldFeedback("password")} value={password} onChange={(event) => setPassword(event.target.value)}
-          className={authInput} />
+          className={authInput + " pr-20"} />
+        <button type="button" aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"} aria-pressed={showPassword}
+          onClick={() => setShowPassword(!showPassword)} className="absolute right-2 top-1 flex h-9 min-w-14 items-center justify-center rounded-lg px-2 text-sm font-semibold text-[var(--text-muted)] hover:bg-[var(--surface-high)]">
+          {showPassword ? "Ẩn" : "Hiện"}
+        </button>
+        </div>
         <button type="submit" disabled={loading} className="primary-button mt-1 w-full">
           {loading ? "Đang đăng nhập..." : "Đăng nhập"}
         </button>
-        <p className="mt-4 text-sm text-[var(--text-muted)]">Chưa có tài khoản? <Link to="/register" state={returnState} className="text-[#00a8fc] hover:underline">Đăng ký</Link></p>
+        <p className="mt-4 text-sm text-[var(--text-muted)]">Chưa có tài khoản? <Link to="/register" state={returnState} className="auth-link text-[#00a8fc] hover:underline">Đăng ký</Link></p>
       </form>
     </AuthShell>
   );

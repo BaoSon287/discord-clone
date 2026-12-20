@@ -26,9 +26,9 @@ function LayoutControls({ name, index, length, disabled, move, edit, remove }: {
   );
 }
 
-export default function ChannelSidebar({ rosterSlot, serverName, onMembers, onHome, onClose, serverId, token, categories, search, selectedId, canManage, select, reload }: {
+export default function ChannelSidebar({ rosterSlot, serverName, onMembers, onHome, onClose, serverId, token, categories, search, onSearch, selectedId, canManage, select, reload }: {
   rosterSlot: Ref<HTMLDivElement>; serverName: string; onMembers: () => void; onHome: () => void; onClose: () => void;
-  serverId: string; token: string; categories: CategoryDto[]; search: string; selectedId?: string; canManage: boolean;
+  serverId: string; token: string; categories: CategoryDto[]; search: string; onSearch?: (value: string) => void; selectedId?: string; canManage: boolean;
   select: (id: string) => void; reload: () => Promise<void>;
 }) {
   const [collapsed, setCollapsed] = useState<string[]>([]);
@@ -107,6 +107,10 @@ export default function ChannelSidebar({ rosterSlot, serverName, onMembers, onHo
         </Menu>
         <button type="button" className="icon-button lg:hidden" aria-label="Đóng danh sách kênh" onClick={onClose}><Icon name="close" /></button>
       </div>
+      {import.meta.env.PROD && onSearch && <label className="mx-2 mt-3 flex min-h-10 items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--surface-lowest)] px-3 lg:hidden">
+        <Icon name="search" size={16} />
+        <input type="search" aria-label="Lọc danh sách kênh" placeholder="Tìm kênh" value={search} onChange={(event) => onSearch(event.target.value)} className="min-w-0 flex-1 text-sm" />
+      </label>}
       <div className="channel-scroll min-h-0 flex-1 overflow-y-auto px-2 py-3">
         {busy && !action && <p role="status" className="px-2 text-sm">Đang cập nhật...</p>}
         {success && <p role="status" className="px-2 text-sm text-green-300">{success}</p>}

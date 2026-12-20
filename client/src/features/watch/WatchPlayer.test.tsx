@@ -274,3 +274,39 @@ it("leaves five simulated minutes of in-sync playback alone across heartbeats an
   expect(player.playVideo).not.toHaveBeenCalled();
   expect(player.destroy).not.toHaveBeenCalled();
 });
+
+it("configures the production shared controls and volume without issuing playback corrections", async () => {
+  let events!: Events;
+  let playerVars: Record<string, unknown> = {};
+  const player: YouTubePlayer = {
+    cueVideoById: vi.fn(), loadVideoById: vi.fn(), playVideo: vi.fn(), pauseVideo: vi.fn(), seekTo: vi.fn(),
+    getCurrentTime: () => 10, getDuration: () => 100, getPlayerState: () => 2,
+    getVideoUrl: () => "https://www.youtube.com/watch?v=M7lc1UVf-VE",
+    getIframe: () => document.createElement("iframe"), destroy: vi.fn(), setVolume: vi.fn()
+  };
+  vi.mocked(youtubeApi).mockResolvedValue({
+    Player: class {
+      constructor(_target: HTMLElement, options: { events: Events; playerVars: Record<string, unknown> }) {
+        events = options.events;
+        playerVars = options.playerVars;
+        return player;
+      }
+    } as unknown as Awaited<ReturnType<typeof youtubeApi>>["Player"]
+  });
+  const snapshot: WatchSnapshot = {
+    partyId: "party", channelId: "channel", videoId: "M7lc1UVf-VE", positionMs: 10_000,
+    isPlaying: false, anchorServerMs: localEpochMs(), serverNowMs: localEpochMs(), revision: 1,
+    hostId: null, hostName: null, emptySince: null, lastCommand: null
+  };
+  const props = { snapshot, active: true, alignment: 0, telemetry: new WatchTelemetry(), onProgress: vi.fn() };
+  const { rerender } = render(<WatchPlayer {...props} sharedControls volume={60} />);
+  await act(async () => {});
+  expect(playerVars).toMatchObject({ controls: 0, disablekb: 1, playsinline: 1 });
+  act(() => events.onReady({ target: player }));
+  expect(player.setVolume).toHaveBeenCalledExactlyOnceWith(60);
+  rerender(<WatchPlayer {...props} sharedControls volume={25} />);
+  expect(player.setVolume).toHaveBeenLastCalledWith(25);
+  expect(player.seekTo).not.toHaveBeenCalled();
+  expect(player.cueVideoById).toHaveBeenCalledOnce();
+  expect(player.playVideo).not.toHaveBeenCalled();
+});

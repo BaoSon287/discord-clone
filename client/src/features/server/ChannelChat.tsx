@@ -418,7 +418,7 @@ export default function ChannelChat({ token, serverId, channelId, channelName }:
           </div>
         </Menu>
         <button type="submit" disabled={phase !== "ready" || !messageBodySchema.safeParse(draft).success}
-          className="icon-button text-[var(--text)] disabled:opacity-40" aria-label="Gửi" title="Gửi"><Icon name="send" size={19} /></button>
+          className="icon-button text-[var(--text)] disabled:opacity-40" aria-label="Gửi" title="Gửi"><Icon name="send" size={19} />{import.meta.env.PROD && <span className="hidden sm:inline">Gửi</span>}</button>
       </form>}
     </section>
   );
