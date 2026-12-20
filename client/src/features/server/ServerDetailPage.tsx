@@ -165,7 +165,7 @@ export default function ServerDetailPage() {
       <aside id={channelPanelId} ref={channelPanel} inert={membersOverlay} tabIndex={-1} aria-label="Kênh của server"
         className={`channel-pane ${channelsOpen ? "flex" : "hidden"} fixed inset-y-0 left-0 z-30 w-[min(86vw,270px)] min-w-0 flex-col bg-[var(--surface-low)] shadow-2xl md:left-[72px] lg:static lg:z-auto lg:flex lg:w-[266px] lg:shrink-0 lg:shadow-none`}>
         <ChannelSidebar rosterSlot={setRosterSlot} key={server.id} serverName={server.name} onHome={() => navigate("/app")}
-          onMembers={() => { setChannelsOpen(false); setMembersOpen(true); }} onClose={closeChannels} serverId={server.id} token={token} categories={server.categories} search={search}
+          onMembers={() => { setChannelsOpen(false); setMembersOpen(true); }} onClose={closeChannels} serverId={server.id} token={token} categories={server.categories} search={search} onSearch={setSearch}
           canManage={detail.viewer?.canManageChannels === true} selectedId={selectedChannel?.id}
           select={selectChannel} reload={reload} />
         <UserPanel key={selectedChannel?.type} onLogout={logout} micSlot={selectedChannel?.type === "VOICE" ? setMicSlot : undefined}
