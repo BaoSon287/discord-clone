@@ -44,6 +44,8 @@ export type WatchSnapshot = {
   revision: number;
   hostId: string | null;
   hostName: string | null;
+  // Omitted by older servers during a rolling deployment. Never part of a command.
+  playedBy?: { userId: string; username: string } | null;
   emptySince: number | null;
   serverNowMs: number;
   lastCommand: WatchCommandTrace | null;
