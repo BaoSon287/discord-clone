@@ -21,7 +21,7 @@ it.each([
   render(<MemoryRouter><Page /></MemoryRouter>);
 
   for (const [label, autocomplete] of fields) {
-    const field = screen.getByLabelText<HTMLInputElement>(label, { exact: false });
+    const field = screen.getByLabelText<HTMLInputElement>(label, { exact: true, selector: "input" });
     expect(field.autocomplete).toBe(autocomplete);
     expect(field.labels?.length).toBe(1);
   }
@@ -52,4 +52,17 @@ it("announces and describes a login error without marking both fields invalid", 
   expect(email.getAttribute("aria-describedby")).toBe(error.id);
   expect(password.getAttribute("aria-describedby")).toBe(error.id);
   expect(email.hasAttribute("aria-invalid")).toBe(false);
+});
+
+it.each([LoginPage, RegisterPage])("toggles password visibility without changing the password (%s)", (Page) => {
+  render(<MemoryRouter><Page /></MemoryRouter>);
+  const password = screen.getByLabelText<HTMLInputElement>("Mật khẩu", { selector: "input" });
+  fireEvent.change(password, { target: { value: "example-password" } });
+  expect(password.type).toBe("password");
+  fireEvent.click(screen.getByRole("button", { name: "Hiện mật khẩu" }));
+  expect(password.type).toBe("text");
+  expect(password.value).toBe("example-password");
+  fireEvent.click(screen.getByRole("button", { name: "Ẩn mật khẩu" }));
+  expect(password.type).toBe("password");
+  expect(password.value).toBe("example-password");
 });
