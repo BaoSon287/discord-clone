@@ -1,7 +1,8 @@
-import { type WatchTarget } from "@discord-clone/shared";
-import { useEffect, useState, type FormEvent } from "react";
+import { watchPositionAt, type WatchTarget } from "@discord-clone/shared";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "../../components/Icons";
 import WatchPlayer from "./WatchPlayer";
+import WatchControls from "./WatchControls";
 import { useWatchParty } from "./useWatchParty";
 import { watchRunIdPattern, watchRunSources, watchTelemetry, type WatchRunSource } from "./watch-telemetry";
 import { youtubeVideoId } from "./youtube-player";
@@ -26,6 +27,10 @@ export default function WatchPartyPanel({ token, target, voiceReady }: {
   const watch = useWatchParty(token, target, voiceReady, telemetry);
   const [video, setVideo] = useState("");
   const [position, setPosition] = useState("");
+  const sharedControls = import.meta.env.PROD;
+  const playerShell = useRef<HTMLDivElement>(null);
+  const [volume, setVolume] = useState(100);
+  const [fullscreen, setFullscreen] = useState(false);
   const [progress, setProgress] = useState({ currentSeconds: 0, durationSeconds: 0 });
   const [inputError, setInputError] = useState("");
   const [runId, setRunId] = useState("");
@@ -33,11 +38,34 @@ export default function WatchPartyPanel({ token, target, voiceReady }: {
   const [recording, setRecording] = useState(telemetry.isRecording);
   const [hasRun, setHasRun] = useState(telemetry.hasRun);
   useEffect(() => () => telemetry.stop("unmount"), [telemetry]);
+  useEffect(() => {
+    const change = () => setFullscreen(document.fullscreenElement === playerShell.current);
+    document.addEventListener("fullscreenchange", change);
+    return () => document.removeEventListener("fullscreenchange", change);
+  }, []);
   const state = watch.snapshot;
   const host = Boolean(state?.hostId && state.hostId === watchUiActor(token));
   const disabled = !watch.ready || watch.busy;
   const sliderMax = Math.max(1, progress.durationSeconds);
   const sliderValue = Math.min(sliderMax, Math.max(0, position === "" ? progress.currentSeconds : Number(position) || 0));
+
+  // After a SEEK acknowledgement, the previous iframe sample can lag behind the new
+  // server target. Use the acknowledged target for display while the iframe catches up.
+  // Playback correction still uses the original WatchPlayer implementation.
+  const acknowledgedSeconds = state ? watchPositionAt(state, state.serverNowMs) / 1000 : 0;
+  const displaySeconds = state?.lastCommand?.action === "SEEK" &&
+    Math.abs(progress.currentSeconds - acknowledgedSeconds) > 4 ? acknowledgedSeconds : progress.currentSeconds;
+
+  async function toggleFullscreen() {
+    const element = playerShell.current;
+    if (!element) return;
+    try {
+      if (document.fullscreenElement === element) await document.exitFullscreen();
+      else await element.requestFullscreen();
+    } catch {
+      setInputError("Trình duyệt không hỗ trợ chế độ toàn màn hình ở đây.");
+    }
+  }
 
   function loadVideo(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -86,16 +114,36 @@ export default function WatchPartyPanel({ token, target, voiceReady }: {
       {watch.notice && <p role="alert" className="text-sm text-red-300">{watch.notice}</p>}
       {inputError && <p role="alert" className="text-sm text-red-300">{inputError}</p>}
       {state && <>
-        <WatchPlayer key={state.partyId} snapshot={state} active={watch.ready} clock={watch.clock}
-          recovery={watch.recovery} alignment={watch.alignment} onProgress={setProgress} telemetry={telemetry} />
+        {sharedControls ? (
+          <div ref={playerShell} className="flex min-w-0 flex-col gap-2 [&:fullscreen]:overflow-y-auto [&:fullscreen]:bg-black [&:fullscreen]:p-4">
+            <div className={fullscreen ? "mx-auto w-full min-w-0 max-w-[calc((100dvh-10rem)*16/9)]" : "w-full min-w-0"}>
+              <WatchPlayer key={state.partyId} snapshot={state} active={watch.ready} clock={watch.clock}
+                recovery={watch.recovery} alignment={watch.alignment} onProgress={setProgress} telemetry={telemetry}
+                sharedControls volume={volume} />
+              <WatchControls key={state.partyId + ":" + state.videoId} currentSeconds={displaySeconds}
+                durationSeconds={progress.durationSeconds} revision={state.revision} playing={state.isPlaying}
+                ready={watch.ready} busy={watch.busy} volume={volume} onVolume={setVolume}
+                onSeek={(positionMs) => watch.command({ action: "SEEK", positionMs })}
+                onTogglePlayback={() => watch.command({ action: state.isPlaying ? "PAUSE" : "PLAY" })}
+                onFullscreen={() => { void toggleFullscreen(); }} fullscreen={fullscreen}
+                fullscreenAvailable={Boolean(document.fullscreenEnabled)} />
+            </div>
+          </div>
+        ) : (
+          <WatchPlayer key={state.partyId} snapshot={state} active={watch.ready} clock={watch.clock}
+            recovery={watch.recovery} alignment={watch.alignment} onProgress={setProgress} telemetry={telemetry} />
+        )}
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="primary-button text-sm" disabled={disabled} onClick={() => watch.command({ action: "PLAY" })}>Phát chung</button>
-          <button type="button" className={button} disabled={disabled} onClick={() => watch.command({ action: "PAUSE" })}>Tạm dừng chung</button>
+          {!sharedControls && <>
+            <button type="button" className="primary-button text-sm" disabled={disabled} onClick={() => watch.command({ action: "PLAY" })}>Phát chung</button>
+            <button type="button" className={button} disabled={disabled} onClick={() => watch.command({ action: "PAUSE" })}>Tạm dừng chung</button>
+          </>}
           <button type="button" className={button} disabled={!voiceReady || watch.busy} onClick={watch.sync}>Đồng bộ lại</button>
           <button type="button" className={button} onClick={watch.leave}>Rời phiên xem</button>
           {host && <button type="button" className="danger-button text-sm" disabled={disabled}
             onClick={() => watch.command({ action: "END_PARTY" })}>Kết thúc phiên xem</button>}
         </div>
+        {!sharedControls && <>
         <label className="flex min-w-0 flex-col gap-1 text-sm">
           Thanh tua video
           <input className="min-h-8 w-full accent-[#818cf8]" type="range" min="0" max={sliderMax} step="0.1"
@@ -111,6 +159,7 @@ export default function WatchPartyPanel({ token, target, voiceReady }: {
           </label>
           <button type="submit" className={button} disabled={disabled}>Tua đến vị trí</button>
         </form>
+        </>}
       </>}
       {(!state || host) && <form onSubmit={loadVideo} className="flex flex-wrap items-end gap-2 rounded-md bg-white/5 p-3">
         <label className="flex min-w-0 grow basis-48 flex-col gap-1 text-xs font-semibold uppercase text-[var(--text-muted)]">
