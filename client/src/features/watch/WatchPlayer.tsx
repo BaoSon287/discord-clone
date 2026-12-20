@@ -23,6 +23,8 @@ type Props = {
   alignment: number;
   onProgress: (position: { currentSeconds: number; durationSeconds: number }) => void;
   telemetry: WatchTelemetry;
+  sharedControls?: boolean;
+  volume?: number;
 };
 
 export default function WatchPlayer(props: Props) {
@@ -32,6 +34,8 @@ export default function WatchPlayer(props: Props) {
 function VideoPlayer(props: Props) {
   const host = useRef<HTMLDivElement>(null);
   const player = useRef<YouTubePlayer>(null);
+  const volumeRef = useRef(props.volume ?? 100);
+  const audioReady = useRef(false);
   const latest = useRef(props);
   const localOffset = useRef(-Infinity);
   const gesture = useRef<() => void>(null);
@@ -39,7 +43,13 @@ function VideoPlayer(props: Props) {
   const [status, setStatus] = useState<PlayerStatus>("loading");
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const { snapshot, active, clock, recovery, alignment, onProgress, telemetry } = props;
+  const { snapshot, active, clock, recovery, alignment, onProgress, telemetry, sharedControls = false, volume = 100 } = props;
+
+  // Independent per-viewer audio only. Never alters the watch snapshot or timing controller.
+  useEffect(() => {
+    volumeRef.current = volume;
+    if (sharedControls && audioReady.current) player.current?.setVolume?.(volume);
+  }, [sharedControls, volume]);
 
   useEffect(() => {
     // A one-way snapshot gives a lower bound, not an RTT-corrected clock sample.
@@ -265,13 +275,16 @@ function VideoPlayer(props: Props) {
       const created = new api.Player(mountPoint, {
         videoId: latest.current.snapshot.videoId,
         width: "100%", height: "100%",
-        playerVars: { origin: window.location.origin, playsinline: 1 },
+        playerVars: { origin: window.location.origin, playsinline: 1,
+          ...(sharedControls ? { controls: 0, disablekb: 1 } : {}) },
         events: {
           onReady: (event) => {
             if (closed) return;
             clearTimeout(readyTimeout);
             player.current = event.target;
             event.target.getIframe().title = "Trình phát YouTube của phòng xem chung";
+            audioReady.current = true;
+            if (sharedControls) event.target.setVolume?.(volumeRef.current);
             setPlayerStatus("ready");
             observe(false, false);
           },
@@ -299,12 +312,13 @@ function VideoPlayer(props: Props) {
       clearTimeout(readyTimeout);
       gesture.current = null;
       applyLatest.current = null;
+      audioReady.current = false;
       player.current?.destroy();
       player.current = null;
       element.replaceChildren();
       telemetry.stopSampling();
     };
-  }, [attempt, telemetry]);
+  }, [attempt, telemetry, sharedControls]);
 
   return (
     <>
