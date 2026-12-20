@@ -65,6 +65,49 @@ const present = (state: WatchSnapshot | null) => {
 };
 
 describe("Watch Party service with fake clock", () => {
+  it("attributes only a new PLAY transition, independent of host, seeks, stale commands and retries", async () => {
+    const { watch, add } = fixture();
+    const a = add("ADMIN"), b = add(), late = add();
+    const host = a.peer(), member = b.peer();
+    const initial = present(await watch.join(host, { ...a.target, videoId: firstVideo }));
+    expect(initial.playedBy).toBeNull();
+    await watch.join(member, b.target);
+    const play = { ...command(initial), action: "PLAY" as const };
+    const playing = await watch.command(member, play);
+    const byMember = { userId: b.userId, username: b.membership.username };
+    expect(playing.playedBy).toEqual(byMember);
+    expect(host.state).toHaveBeenCalledWith(expect.objectContaining({ playedBy: byMember }));
+    const seek = await watch.command(host, { ...command(playing), action: "SEEK", positionMs: 25_000 });
+    expect(seek.playedBy).toEqual(byMember);
+    expect(await watch.command(host, { ...command(seek), action: "PLAY" }))
+      .toMatchObject({ playedBy: byMember, revision: seek.revision });
+    const viewer = late.peer();
+    expect((await watch.join(viewer, late.target))?.playedBy).toEqual(byMember);
+    await watch.pulse();
+    expect(viewer.heartbeat).toHaveBeenCalledWith(expect.objectContaining({ playedBy: byMember }));
+    const paused = await watch.command(member, { ...command(seek), action: "PAUSE" });
+    expect(paused.playedBy).toBeNull();
+    const resumed = await watch.command(host, { ...command(paused), action: "PLAY" });
+    const byHost = { userId: a.userId, username: a.membership.username };
+    expect(resumed.playedBy).toEqual(byHost);
+    expect(await watch.command(member, play)).toEqual(resumed);
+    await expect(watch.command(member, { ...command(paused), action: "PLAY" }))
+      .rejects.toMatchObject({ code: "WATCH_STALE", snapshot: { playedBy: byHost } });
+    const changed = await watch.command(host, { ...command(resumed), action: "REPLACE_VIDEO", videoId: secondVideo });
+    expect(changed).toMatchObject({ isPlaying: false, playedBy: null });
+    await watch.command(host, { ...command(changed), action: "PLAY" });
+    watch.leave(host.id);
+    expect((await watch.sync(member)).playedBy).toEqual(byHost);
+    watch.leave(viewer.id);
+    watch.leave(member.id);
+    const back = present(await watch.join(member, b.target));
+    expect(back).toMatchObject({ isPlaying: false, playedBy: null });
+    const active = await watch.command(member, { ...command(back), action: "PLAY" });
+    await watch.command(member, { ...command(active), action: "END_PARTY" });
+    expect(member.ended).toHaveBeenCalled();
+    expect((await watch.join(member, { ...b.target, videoId: firstVideo }))?.playedBy).toBeNull();
+  });
+
   it("anchors playback, deduplicates retries and serializes conflicting updates", async () => {
     const { watch, add, advance } = fixture();
     const a = add(), b = add();
@@ -343,19 +386,23 @@ it("uses real Socket.IO acknowledgements, REST authorization, reconnect snapshot
   if (!initial.ok || !initial.data) throw new Error("Watch Party was not created");
   const b = await connect(follower.userId);
   expect(await b.emitWithAck("watch:join", follower.target)).toMatchObject({ ok: true, data: { partyId: initial.data.partyId } });
+  const playedBy = { userId: host.userId, username: host.membership.username };
+  const forged = { ...command(initial.data), action: "PLAY" as const, playedBy };
+  expect(await b.emitWithAck("watch:command", forged)).toMatchObject({ ok: false, error: { code: "INVALID_PAYLOAD" } });
   const state = new Promise<WatchSnapshot>((resolve) => b.once("watch:state", resolve));
   const ack = await a.emitWithAck("watch:command", { ...command(initial.data), action: "PLAY" });
-  expect(ack).toMatchObject({ ok: true, data: { isPlaying: true } });
-  expect(await state).toMatchObject({ revision: initial.data.revision + 1, isPlaying: true });
+  expect(ack).toMatchObject({ ok: true, data: { isPlaying: true, playedBy } });
+  expect(await state).toMatchObject({ revision: initial.data.revision + 1, isPlaying: true, playedBy });
   b.disconnect();
   const reconnected = await connect(follower.userId);
-  expect(await reconnected.emitWithAck("watch:join", follower.target)).toMatchObject({ ok: true, data: { isPlaying: true } });
+  expect(await reconnected.emitWithAck("watch:join", follower.target)).toMatchObject({ ok: true, data: { isPlaying: true, playedBy } });
 
   const path = `/api/servers/${channel.serverId}/channels/${channel.channelId}/watch-party?voiceSessionId=${follower.target.voiceSessionId}`;
   const response = await request(app).get(path).set("Authorization", "Bearer " + createAccessToken(follower.userId));
   expect(response.status).toBe(200);
   expect(response.headers["cache-control"]).toContain("no-store");
   expect(response.body.snapshot.partyId).toBe(initial.data.partyId);
+  expect(response.body.snapshot.playedBy).toEqual(playedBy);
   expect((await request(app).get(path).set("Authorization", "Bearer " + createAccessToken(randomUUID()))).status).toBe(404);
   const revoked = new Promise((resolve) => reconnected.once("watch:accessRevoked", resolve));
   watch.revokeUser(channel.serverId, follower.userId);

@@ -108,6 +108,8 @@ LiveKit self-host có thể ngắt kết nối đang hoạt động. Token đã 
 
 ### Watch Party cho WATCH-6
 
+Bản demo production hiển thị người bắt đầu lượt phát ngay dưới thanh điều khiển, kể cả khi xem toàn màn hình. Backend ghi `playedBy` (userId, username) từ phiên Socket.IO và thành viên đã xác thực khi PLAY chuyển video sang trạng thái phát. Snapshot dùng chung cho ACK, cập nhật phòng, heartbeat, REST và kết nối lại. Tua, đổi chủ trì hoặc gửi lại lệnh không đổi tên người phát. Tạm dừng, đổi sang video khác hoặc phòng trống xóa thông tin này. Kết thúc phiên hủy trạng thái trong RAM. Bản development giữ nguyên giao diện thí nghiệm.
+
 Kết nối một VOICE Channel trước khi tạo hoặc tham gia phiên xem. Dán URL YouTube cho phép nhúng để tạo phiên. Thành viên đang tham gia có thể phát, tạm dừng và tua chung. Chủ trì có thể đổi video hoặc kết thúc phiên. Trong Vite development, mở **Ghi số liệu thí nghiệm** để lấy mẫu và xuất CSV/JSON trên từng tab. Xem [phương pháp nghiên cứu](docs/research/methodology.md) để thống nhất mã lượt đo.
 
 ## Xác minh không thay đổi dữ liệu

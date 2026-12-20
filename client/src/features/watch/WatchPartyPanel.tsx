@@ -11,7 +11,7 @@ const button = "secondary-button text-sm disabled:opacity-50";
 const input = "app-input min-h-10 min-w-0 px-3 py-2 text-sm";
 
 function watchUiActor(token: string): string | undefined {
-  // The server still authorizes every operation. The decoded ID only selects which controls to display.
+  // The server still authorizes every operation. The decoded ID is only for presentation.
   try {
     const payload = JSON.parse(atob(token.split(".")[1].replaceAll("-", "+").replaceAll("_", "/")));
     return typeof payload.sub === "string" ? payload.sub.toLowerCase() : undefined;
@@ -44,7 +44,8 @@ export default function WatchPartyPanel({ token, target, voiceReady }: {
     return () => document.removeEventListener("fullscreenchange", change);
   }, []);
   const state = watch.snapshot;
-  const host = Boolean(state?.hostId && state.hostId === watchUiActor(token));
+  const viewerId = state && watchUiActor(token);
+  const host = Boolean(state?.hostId && state.hostId === viewerId);
   const disabled = !watch.ready || watch.busy;
   const sliderMax = Math.max(1, progress.durationSeconds);
   const sliderValue = Math.min(sliderMax, Math.max(0, position === "" ? progress.currentSeconds : Number(position) || 0));
@@ -99,6 +100,9 @@ export default function WatchPartyPanel({ token, target, voiceReady }: {
 
   // The deployed demo has its own presentation; the development benchmark retains
   // the original interface (including exact control labels and click sequence).
+  const playedBy = state?.playedBy;
+  const playerName = playedBy && (playedBy.userId === viewerId ? "bạn" : playedBy.username);
+  const playingLabel = playerName ? `Đang phát chung · Phát bởi ${playerName}` : "Đang phát chung";
   if (sharedControls) return (
     <section aria-label="Xem YouTube cùng nhau" className="watch-friendly mb-4 min-w-0 space-y-4 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
@@ -118,7 +122,7 @@ export default function WatchPartyPanel({ token, target, voiceReady }: {
       {inputError && <p role="alert" className="rounded-lg border border-amber-400/20 bg-amber-500/5 px-3 py-2 text-sm text-amber-200">{inputError}</p>}
       {state ? <>
         <div ref={playerShell} className="flex min-w-0 flex-col [&:fullscreen]:overflow-y-auto [&:fullscreen]:bg-black [&:fullscreen]:p-4">
-          <div className={fullscreen ? "mx-auto w-full min-w-0 space-y-2 max-w-[calc((100dvh-11rem)*16/9)]" : "w-full min-w-0 space-y-2"}>
+          <div className={fullscreen ? "mx-auto w-full min-w-0 space-y-2 max-w-[max(20rem,calc((100dvh-19rem)*16/9))]" : "w-full min-w-0 space-y-2"}>
             <WatchPlayer key={state.partyId} snapshot={state} active={watch.ready} clock={watch.clock}
               recovery={watch.recovery} alignment={watch.alignment} onProgress={setProgress} telemetry={telemetry}
               sharedControls volume={volume} />
@@ -129,6 +133,11 @@ export default function WatchPartyPanel({ token, target, voiceReady }: {
               onTogglePlayback={() => watch.command({ action: state.isPlaying ? "PAUSE" : "PLAY" })}
               onFullscreen={() => { void toggleFullscreen(); }} fullscreen={fullscreen}
               fullscreenAvailable={Boolean(document.fullscreenEnabled)} />
+            {watch.ready && <p role="status" aria-atomic="true"
+              className="flex min-w-0 items-start gap-2 px-1 text-sm font-medium leading-5 wrap-anywhere text-[var(--text)]">
+              <span aria-hidden="true" className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${state.isPlaying ? "bg-[var(--positive)]" : "bg-[var(--text-muted)]"}`} />
+              {state.isPlaying ? playingLabel : "Đang tạm dừng"}
+            </p>}
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">

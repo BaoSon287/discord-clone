@@ -104,6 +104,7 @@ export class WatchService {
       party.state.positionMs = watchPositionAt(party.state, now);
       party.state.anchorServerMs = now;
       party.state.isPlaying = false;
+      party.state.playedBy = null;
     }
     if (nextHost !== party.state.hostId || emptySince !== party.state.emptySince) {
       party.state.hostId = nextHost;
@@ -178,7 +179,7 @@ export class WatchService {
           serverId, people: new Map(), commands: new Map(), order: 0,
           state: {
             partyId: randomUUID(), channelId, videoId: input.videoId, positionMs: 0, isPlaying: false,
-            anchorServerMs: this.now(), revision: 0, hostId: peer.userId, emptySince: null, lastCommand: null
+            anchorServerMs: this.now(), revision: 0, hostId: peer.userId, playedBy: null, emptySince: null, lastCommand: null
           }
         };
         this.parties.set(channelId, party);
@@ -220,7 +221,7 @@ export class WatchService {
 
   command(peer: Peer, input: WatchCommand, receivedServerMs = this.now()) {
     const { party, participant } = this.binding(peer);
-    return this.authorized(peer.userId, participant.target, peer.verify, (_actor, presence) => {
+    return this.authorized(peer.userId, participant.target, peer.verify, (actor, presence) => {
       if (this.binding(peer).participant !== participant) throw watchUnavailable();
       if (presence.version > participant.presence.version) participant.presence = presence;
       if (input.partyId !== party.state.partyId) throw new WatchConflict(this.snapshot(party));
@@ -247,6 +248,8 @@ export class WatchService {
         if (replacement && input.action === "REPLACE_VIDEO") state.videoId = input.videoId;
         state.positionMs = position;
         state.isPlaying = playing;
+        if (input.action === "PLAY") state.playedBy = { userId: peer.userId, username: actor.username };
+        else if (input.action === "PAUSE" || replacement) state.playedBy = null;
         state.anchorServerMs = now;
         state.revision += 1;
         state.lastCommand = { commandId: input.commandId, action: input.action, receivedServerMs, acceptedServerMs: now };
